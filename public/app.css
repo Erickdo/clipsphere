@@ -324,7 +324,7 @@ pre.log{font-family:var(--mono);font-size:12px;color:#c4c1ba;max-height:240px;ov
 /* tarjetas estrechas: los botones quedan solo con su ícono (el nombre sale al pasar el ratón) */
 .clip{container-type:inline-size}
 .clip .acts > *{white-space:nowrap}
-@container (max-width:250px){ .clip .acts .lbl{display:none} .clip .acts i{font-size:18px} }
+@container (max-width:290px){ .clip .acts .lbl{display:none} .clip .acts i{font-size:18px} }
 
 /* las pestañas nunca se encogen: si no caben, se deslizan de lado */
 .tabs > button,.tabs > a{flex:none;white-space:nowrap}
