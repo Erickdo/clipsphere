@@ -1,13 +1,17 @@
 {
-  "version": "2.1.0",
-  "date": "2026-11-28",
+  "version": "2.1.1",
+  "date": "2026-12-02",
   "notes": [
-    "Seguridad: solo ClipSphere puede darle órdenes al servidor, código del móvil con límite de intentos y sesión firmada, respaldo sin claves, actualizador que se puede deshacer, memoria acotada en directos largos y registro de seguridad"
+    "Seguridad: cabeceras HTTP completas en todas las respuestas (CSP, Permissions-Policy, Referrer-Policy, nosniff, anti-iframe). HSTS solo por HTTPS, para no romper el acceso por http:// desde el teléfono."
   ],
   "files": [
     {
       "path": ".gitignore",
       "sha256": "bdbbf02e697c5d9e4cbbaeddd91dce2acfa1927086a6c026eca47b4bede7e866"
+    },
+    {
+      "path": "CLIPSPHERE-INFO.md",
+      "sha256": "43f6d80795a50c437a137d1bc47c3ce3bd6e011954469802a352e3b7d396595a"
     },
     {
       "path": "LEEME-PRIMERO.txt",
@@ -111,7 +115,7 @@
     },
     {
       "path": "server.js",
-      "sha256": "3a19b8cba59a31cb740fc8292a4cfc7cd386e7f019a32b98cf5b97752f558a21"
+      "sha256": "ec6221820a72ef5003419982f6d159e49fba311edf2dd559a9f998af1cce6669"
     },
     {
       "path": "tools/face_yunet.onnx",

@@ -283,7 +283,41 @@ function startJob({ url, dir, opts }) {
 // ---- HTTP ----
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml" };
 
-const SEC_HEADERS = { "x-content-type-options": "nosniff", "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'", "referrer-policy": "same-origin" };
+// Cabeceras de seguridad para TODAS las respuestas (se ponen al inicio de cada solicitud con applySecHeaders).
+// CSP: la interfaz está en un solo index.html con <script> y estilos en línea, por eso 'unsafe-inline';
+// fuentes de Google Fonts y los íconos de jsDelivr; videos y portadas salen de /files (mismo origen).
+// Sin "upgrade-insecure-requests": ClipSphere se usa por http:// en la PC y en el teléfono.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
+  "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+const SEC_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "content-security-policy": CSP,
+};
+// HSTS SOLO si la conexión llegó por HTTPS (hoy nunca: ClipSphere es http://localhost:3600 y http://<IP>:3600 en el Wi-Fi).
+// Enviarla por http no sirve (los navegadores la ignoran) y, si algún día se pusiera detrás de HTTPS en el mismo
+// nombre, obligaría a ese nombre a usar HTTPS por un año y el teléfono ya no entraría por http://. Por eso va condicionada.
+const HSTS = "max-age=31536000; includeSubDomains";
+function isHttps(req) {
+  return !!req.socket.encrypted || String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
+}
+function applySecHeaders(req, res) {
+  for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
+  if (isHttps(req)) res.setHeader("strict-transport-security", HSTS);
+}
 function send(res, code, body, type = "application/json") {
   if (res.headersSent) { try { res.end(); } catch {} return; }
   res.writeHead(code, { "content-type": type, "cache-control": "no-store", ...SEC_HEADERS, "x-created-by": "ClipSphere by Erick Nex - NexTech360" });
@@ -316,6 +350,7 @@ function safeJoin(base, ...parts) {
 }
 
 const server = http.createServer(async (req, res) => {
+  applySecHeaders(req, res); // cabeceras de seguridad en todas las respuestas (archivos, SSE, errores incluidos)
   try {
     const u = new URL(req.url, "http://x");
     const p = u.pathname;
