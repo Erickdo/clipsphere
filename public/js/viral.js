@@ -70,10 +70,14 @@ CS.view("viral", {
       return `<article class="mcard" id="m_${escH(c.id)}" data-job="${escH(j.id)}" data-clip="${escH(c.id)}">
         <div><div class="ring" style="--p:${s};--c:${scoreColor(s)}"><span>${s || "—"}<small>/100</small></span></div></div>
         <div style="min-width:0">
-          <div class="row" style="margin-bottom:6px"><span class="lv">${escH(s ? CS.level(c) : "Sin puntuación")}</span><span class="badge">${escH(c.category || c.label || "momento")}</span>${c.context ? `<span class="tag">${escH(c.context)} · ${escH(CTXN[c.context] || "")}</span>` : ""}</div>
+          <div class="row" style="margin-bottom:6px"><span class="lv">${escH(s ? CS.level(c) : "Sin puntuación")}</span><span class="badge">${escH(c.category || c.label || "momento")}</span>${CS.confBadge(c)}${c.context ? `<span class="tag">${escH(c.context)} · ${escH(CTXN[c.context] || "")}</span>` : ""}</div>
           <h4>${escH(c.title)}</h4>
           ${c.moment ? `<p class="why"><b>Qué pasa:</b> ${escH(c.moment)}</p>` : ""}
-          ${whyOf(c) ? `<p class="why"><b>Por qué:</b> ${escH(whyOf(c))}</p>` : ""}
+          ${whyOf(c) && !c.scoreReasons?.length ? `<p class="why"><b>Por qué:</b> ${escH(whyOf(c))}</p>` : ""}
+          ${c.story ? CS.storyLine(c) : ""}
+          ${c.evidence?.length ? `<div class="evbox"><b><i class="ti ti-search"></i>Evidencia</b><ul class="evl">${CS.evidenceList(c)}</ul></div>` : c.eventKey ? `<p class="mute small">Sin evidencia concreta: el motor lo eligió por su puntuación general.</p>` : ""}
+          ${c.scoreReasons?.length ? `<div class="reasons">${c.scoreReasons.map((r) => `<span class="rs ${r.pts > 0 ? "up" : "down"}">${r.pts > 0 ? "+" : ""}${r.pts} · ${escH(r.txt)}</span>`).join("")}</div>` : ""}
+          ${c.titleOptions?.length > 1 ? `<div class="topts"><b>Títulos propuestos</b>${c.titleOptions.map((o) => `<div class="topt${o.title === c.title ? " on" : ""}"><span>${escH(o.title)}</span><small>${escH(o.evidencia || "")}</small></div>`).join("")}</div>` : ""}
           ${c.hook ? `<p class="q">«${escH(c.hook)}»</p>` : ""}
           ${has ? `<div class="factors">${FACTORS.map(([k, n, max]) => `<div class="fct"><div class="row"><span>${n}</span><b>${f[k] ?? 0}/${max}</b></div><div class="bar"><i style="width:${Math.round(100 * (f[k] || 0) / max)}%"></i></div></div>`).join("")}</div>`
             : `<p class="mute small" style="margin-top:8px">Este clip es de una versión anterior: no guardó el detalle de los 6 factores.</p>`}

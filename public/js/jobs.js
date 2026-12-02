@@ -46,7 +46,13 @@ function handle(s, e) {
     case "log": s.log.push(e.msg); if (s.log.length > 800) s.log.splice(0, s.log.length - 800); break;
     case "recording": s.recording = !!e.on; break;
     case "module": s.module = e.module; break;
-    case "plan": s.plan = e.plan; break;
+    case "plan": s.plan = e.plan; if (e.plan?.events) s.events = e.plan.events.map((x) => ({ ...x })); break;
+    case "event": { // acontecimiento: detectado → en análisis → confirmado → generando clip → completado / requiere revisión
+      const ev = e.event || {}; s.events = s.events || [];
+      const i = s.events.findIndex((x) => (ev.id && x.id === ev.id) || (ev.clip && x.clip === ev.clip));
+      if (ev.drop) { if (i >= 0) s.events.splice(i, 1); } else if (i >= 0) Object.assign(s.events[i], ev); else s.events.push({ ...ev });
+      break;
+    }
     case "clip": if (s.plan) { const i = s.plan.clips.findIndex((c) => c.id === e.clip.id); const c = { ...e.clip, status: "ok", ready: true }; if (i >= 0) s.plan.clips[i] = c; else s.plan.clips.push(c); } CS.lib.dirty(); break;
     case "done": s.status = "done"; s.recording = false; close(s); finished(s, true); break;
     case "error": s.status = "error"; s.error = e.msg; s.recording = false; close(s); finished(s, false); break;
@@ -75,11 +81,11 @@ function finished(s, ok) {
 class JobPanel {
   constructor(el, module) {
     this.el = el; this.module = module; this.id = null; this.m = null; this.raf = 0; this.lastClipsSig = "";
-    CS.on("job", ({ s, e }) => { if (s.id !== this.id) return; this.m = this.fromState(s); this.schedule(e?.type === "plan" || e?.type === "clip" || e?.type === "done" || e?.type === "error" || e?.type === "gone"); });
+    CS.on("job", ({ s, e }) => { if (s.id !== this.id) return; this.m = this.fromState(s); this.schedule(e?.type === "plan" || e?.type === "clip" || e?.type === "event" || e?.type === "done" || e?.type === "error" || e?.type === "gone"); });
     el.addEventListener("click", (ev) => this.onClick(ev));
   }
   fromState(s) {
-    return { id: s.id, status: s.status, steps: s.steps, log: s.log, plan: s.plan, info: s.info, recording: s.recording, error: s.error, position: s.position,
+    return { id: s.id, status: s.status, steps: s.steps, log: s.log, plan: s.plan, events: s.events || s.plan?.events || [], info: s.info, recording: s.recording, error: s.error, position: s.position,
       isLive: !!(s.info?.isLive || this.meta?.live), title: s.plan?.source?.title || s.info?.title || this.meta?.title || "", creator: s.plan?.source?.creator || s.info?.uploader || this.meta?.creator || "", duration: s.info?.duration || 0, url: s.plan?.source?.url || s.info?.url || this.meta?.url || "" };
   }
   async load(id) {
@@ -100,7 +106,7 @@ class JobPanel {
     const status = meta?.status || (plan ? "done" : "interrumpido");
     const done = status === "done";
     const steps = {}; if (done) for (const [k] of STEPS_TECH.vod) steps[k] = { status: "ok", detail: "", value: 1 };
-    this.m = { id, status, steps, log: meta?.error ? ["ERROR: " + meta.error] : [], plan, info: null, recording: false, error: meta?.error || "", isLive: !!meta?.live,
+    this.m = { id, status, steps, log: meta?.error ? ["ERROR: " + meta.error] : [], plan, events: plan?.events || [], info: null, recording: false, error: meta?.error || "", isLive: !!meta?.live,
       title: plan?.source?.title || meta?.title || id, creator: plan?.source?.creator || meta?.creator || "", url: plan?.source?.url || meta?.url || "", static: true };
     this.render(true);
   }

@@ -35,6 +35,7 @@ ClipSphere es deliberadamente simple: **no usa frameworks, no usa npm, no usa ba
 | Video y audio | **ffmpeg** (con libx264 y libass) | 6 o superior recomendado | Programa externo: corta, mide volumen, detecta escenas, monta subtítulos ASS y codifica H.264. |
 | Transcripción local | **whisper-ctranslate2** (Python) | la que instale `pip` | Opcional. Solo se usa si el video no trae subtítulos y no hay claves de Deepgram o Groq. |
 | Encuadre inteligente | **Python 3 + OpenCV** (`opencv-python-headless`, `numpy`) y el modelo de caras **YuNet** (`tools/face_yunet.onnx`) | Python 3.10+ (el instalador pone 3.12) | Opcional. Solo si eliges *Encuadre: Inteligente*. OpenCV se instala solo la primera vez. |
+| Detección de acontecimientos | **Python 3 + onnxruntime + numpy** y el modelo de sonidos **EfficientAT mn10** (`tools/audio_mn10.onnx`); OpenCV para la evidencia visual | Python 3.10+ | Opcional (Ajustes → Motor: *Detectar sonidos con IA local* y *Revisar la imagen de cada clip*). Se instala solo la primera vez; si falla, sigue con palabras y volumen. |
 | Servicios en la nube (opcionales) | Deepgram, Groq (transcripción), Google Gemini u Ollama local (textos de 🚀 Lanzamientos) | — | Todos opcionales. Elegir los clips **nunca** depende de ellos. |
 | Pruebas | `node:test` (incluido en Node) | — | 23 pruebas en `test/`. |
 | Sistema operativo | Windows 10/11 (principal) | — | También funciona en Linux/macOS, pero los `.bat` solo sirven en Windows. |
@@ -59,6 +60,9 @@ ClipSphere/
 │   ├── research.js        ← "Algoritmo de cada video": tipo de contenido, estadísticas, TF-IDF, temas del momento, investigación gratis en internet.
 │   ├── render.js          ← Montaje vertical con ffmpeg: fondo difuminado, subtítulos ASS, quitar pausas, portadas.
 │   ├── reframe.js         ← Encuadre inteligente (llama a tools/reframe.py).
+│   ├── story.js           ← Acontecimientos: historia completa, categoría por evidencia, confianza, títulos y descripción.
+│   ├── audioev.js         ← Sonidos con IA local (llama a tools/audio_events.py); umbrales calibrados por video.
+│   ├── visual.js          ← Evidencia visual (llama a tools/visual_scan.py).
 │   ├── subs.js            ← Lee subtítulos de la plataforma y la salida de Whisper.
 │   ├── transcribe.js      ← Transcripción: Deepgram, Groq o Whisper local.
 │   ├── loud.js            ← Volumen por segundo del audio.
@@ -82,7 +86,11 @@ ClipSphere/
 │
 ├── tools/
 │   ├── reframe.py         ← Script Python de encuadre inteligente (caras, quién habla, pantalla dividida).
-│   └── face_yunet.onnx    ← Modelo de detección de caras (YuNet) que usa reframe.py.
+│   ├── face_yunet.onnx    ← Modelo de detección de caras (YuNet) que usa reframe.py.
+│   ├── audio_events.py    ← Sonidos por segundo (risas, gritos, aplausos, llanto) con el modelo de abajo.
+│   ├── audio_mn10.onnx    ← Modelo de sonidos EfficientAT (MIT), 20 MB.
+│   ├── visual_scan.py     ← Personas en cuadro y movimiento por segundo (evidencia visual).
+│   └── LICENCIAS-MODELOS.txt ← Licencias de los modelos incluidos.
 │
 ├── test/                  ← Pruebas automáticas (no se instalan con el actualizador)
 │   ├── *.test.js          ← unit, server, updater, backup, pipeline.
@@ -168,6 +176,8 @@ Se crea solo; **no hace falta escribirlo a mano.** Valores de ejemplo, NO reales
   "maxHeight": 1080,
   "encoder": "libx264",
   "framingMode": "completo",
+  "audioModel": true,
+  "visualScan": true,
   "cookiesFile": "",
   "whisperModel": "small",
   "focus": "todo",
@@ -189,6 +199,8 @@ Se crea solo; **no hace falta escribirlo a mano.** Valores de ejemplo, NO reales
 | `maxHeight` | Calidad de descarga (360–2160) | No (1080) |
 | `encoder` | `libx264` (normal) o NVENC (tarjeta NVIDIA, más rápido) | No |
 | `framingMode` | `completo` (video entero, sin recortes) o `inteligente` (recorta a la persona) | No |
+| `audioModel` | `true`: detecta risas, gritos, aplausos y llanto con el modelo local de sonidos | No (`true`) |
+| `visualScan` | `true`: añade evidencia visual (personas en cuadro, movimiento) a cada acontecimiento | No (`true`) |
 | `cookiesFile` | Ruta a un `cookies.txt` si YouTube pide iniciar sesión | No |
 | `whisperModel` | Tamaño del modelo de Whisper local | No (`small`) |
 | `focus` | Qué buscar: `todo`, `peleas`, `reality`, `gta` (streamers) | No |
@@ -210,7 +222,8 @@ Se crea solo; **no hace falta escribirlo a mano.** Valores de ejemplo, NO reales
 | **ffmpeg** | 6 o más nuevo | Sí | Sí (`Gyan.FFmpeg`) |
 | **Python 3** | 3.10+ (instala 3.12) | Recomendado (Whisper y encuadre inteligente) | Sí (`Python.Python.3.12`) |
 | **whisper-ctranslate2** | la que instale pip | Recomendado (videos sin subtítulos) | Sí (con `pip`) |
-| OpenCV (`opencv-python-headless`, `numpy`) | — | Solo para encuadre *Inteligente* | No; ClipSphere lo instala sola la primera vez |
+| OpenCV (`opencv-python-headless`, `numpy`) | — | Encuadre *Inteligente* y evidencia visual | No; ClipSphere lo instala sola la primera vez |
+| `onnxruntime` | — | Modelo de sonidos (acontecimientos) | No; se instala solo la primera vez. Si falla, se sigue sin él |
 | Ollama | — | No | No |
 | Internet | — | Sí (para descargar videos) | — |
 | Espacio en disco | 5 GB libres o más | Sí (los videos pesan) | — |
@@ -303,7 +316,8 @@ Necesitan ffmpeg. Los yt-dlp y Whisper falsos de `test/fixtures/bin` son scripts
 | Los botones dan error **"csrf"** después de actualizar | La página abierta es la versión vieja | **Ctrl + F5** en el navegador. |
 | El teléfono no abre la página | Firewall, otra red Wi-Fi o datos móviles | Mismo Wi-Fi que la PC; en el Firewall de Windows permite Node.js en *Redes privadas*. Usa la IP que muestra la ventana negra. |
 | El teléfono dice "Espera…" al poner el código | 5 intentos fallidos: bloqueo temporal | Espera el tiempo indicado y escribe el código correcto (está en la ventana negra y en Ajustes). |
-| El encuadre *Inteligente* no recorta | Falta Python u OpenCV | Instala Python (con `instalar.bat`). Ese clip sale con el encuadre completo; no es un error grave. |
+| El encuadre *Inteligente* no recorta | Falta Python u OpenCV, o recortar dejaría fuera a alguien | Instala Python (con `instalar.bat`). Ese clip sale con el encuadre completo a propósito; no es un error grave. |
+| Inicio dice «Sonidos con IA local: no disponible» | No se pudo instalar `onnxruntime` (sin internet o sin Python) | Los clips salen igual (con palabras y volumen). Conecta internet y procesa otro video, o apágalo en Ajustes → Motor. |
 | Renderiza lento | Codificación por CPU | Con tarjeta NVIDIA, elige **NVENC** en Ajustes → *Codificador*. |
 | Se llena el disco | Videos y caché | Borra trabajos viejos desde el historial. *Guardar video original* debe estar apagado. |
 | La app se cierra sola | Error inesperado | Mira `errores.log` en la carpeta de ClipSphere y envíalo a *Soporte ClipSphere*. |

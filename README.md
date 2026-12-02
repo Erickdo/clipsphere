@@ -97,6 +97,22 @@ Más fino en `lib/local.js` → `TUNING` (peso del gancho, del mejor tramo, cast
 
 **Pruebas:** `node --test test/*.test.js` (23 pruebas: seguridad, respaldo, actualizador, un video y un directo simulados, sin internet; necesita ffmpeg). Las herramientas falsas de `test/fixtures/bin` son scripts de Node para Linux/macOS o Git Bash.
 
+## Acontecimientos: detección por evidencia 🎬 (v2.3)
+
+ClipSphere ya no corta "los segundos con más ruido": busca **acontecimientos completos** (lo que pasó antes, el detonante, el clímax, la reacción y el cierre) y solo les pone categoría si hay **evidencia**.
+
+- **Qué escucha:** las palabras (frases de reproche, advertencias, confesiones, celebraciones…), el volumen (cuando la voz sube de golpe), los silencios después de una pregunta y, con el **modelo de sonidos local** (EfficientAT, gratis, en tu PC), risas, gritos, aplausos y llanto.
+- **Qué mira:** cuántas personas hay en cuadro y si hay movimientos bruscos (OpenCV). **Nunca** afirma un beso, un golpe o una pelea solo por la imagen o por un sonido.
+- **Categorías:** amenaza verbal, enfrentamiento, discusión (también grupal), confesión, momento emotivo/llanto, romance, celebración, aplausos, risas, momento incómodo, declaración polémica, reacción inesperada, tensión. Si no hay evidencia, queda como *Momento destacado* y **requiere revisión**.
+- **Confianza 0–100 %:** cuántas señales distintas coinciden (frase + sonido + volumen + varias voces…). Por debajo de 45 % el clip se marca **Revisar** y no se da por confirmado.
+- **Títulos:** hasta 3 propuestas con la cita **textual** que lo justifica; nunca pone en boca de alguien algo que no dijo ni inventa nombres (solo usa nombres a los que se les habla dentro del momento).
+- **Ventanas dinámicas:** el clip empieza en la pregunta o provocación que lo explica y termina después de la reacción; dos detecciones del mismo hecho se unen en un solo clip.
+- **Directos:** cada acontecimiento pasa por *detectado → en análisis → confirmado → generando clip → completado* (o *requiere revisión*). Nada se publica mientras se procesa.
+- **Editor → Textos:** cambia el título (o elige otra propuesta), el texto secundario, la descripción, los hashtags y el texto de la portada; luego **Volver a renderizar** (necesita el video original: Ajustes → Almacenamiento → *Guardar el video original*).
+- **Composición:** título arriba, video en el medio (completo, sin recortes), subtítulos abajo, con zonas seguras; el título se achica si es largo. Se respeta el FPS del original (24–60).
+
+Se activa o apaga en ⚙️ Ajustes → *Motor de procesamiento*. Si el modelo de sonidos o OpenCV no se pueden instalar, ClipSphere sigue funcionando con las palabras y el volumen. Licencias de los modelos: `tools/LICENCIAS-MODELOS.txt`.
+
 ## Encuadre vertical 9:16 🎯
 
 **Por defecto (Completo):** cada clip sale vertical 1080×1920 con **todo el video original visible**, sin recortes ni zoom, centrado sobre el mismo video difuminado.
@@ -105,6 +121,8 @@ Más fino en `lib/local.js` → `TUNING` (peso del gancho, del mejor tramo, cast
 
 - **Entrevistas y podcasts:** ClipSphere detecta las caras, mira quién mueve la boca (y, con Deepgram, quién dice cada palabra) y hace **cortes secos** al que tiene la palabra, en primer plano medio.
 - **Streams con webcam:** si hay una cara pequeña y fija en una esquina, la pantalla se divide: **arriba el juego** (centrado en la acción) y **abajo la cara del streamer**. Los subtítulos van en la línea del medio.
+- **Dos personas conversando separadas:** pantalla dividida, una arriba y otra abajo (nunca se deja a una fuera).
+- **Si recortar dejaría fuera a alguien importante o la acción ocupa todo el ancho:** ese clip sale **completo** automáticamente.
 - **Sin caras:** el recorte sigue el movimiento.
 - Si el video original cambia de cámara, el encuadre se recalcula en cada plano.
 
@@ -187,6 +205,10 @@ creador o añade comentario propio antes de publicar.
 | `lib/llm.js` | IA gratis (Gemini / Ollama) solo para textos de 🚀 Lanzamientos |
 | `lib/subs.js` | Subtítulos y transcripción |
 | `lib/render.js` | Montaje vertical con ffmpeg + libass |
+| `lib/story.js` | Acontecimientos: historia (antes · detonante · clímax · reacción · cierre), categoría por evidencia, confianza, títulos y descripción |
+| `lib/audioev.js` + `tools/audio_events.py` + `tools/audio_mn10.onnx` | Sonidos con IA local (risas, gritos, aplausos, llanto), opcional y con respaldo |
+| `lib/visual.js` + `tools/visual_scan.py` | Evidencia visual: personas en cuadro y movimiento (OpenCV), opcional |
+| `tools/reframe.py` | Encuadre inteligente (caras con YuNet), pantalla dividida y vuelta al encuadre completo cuando recortar pierde información |
 | `prompts/campana.md` | Instrucciones para la IA gratis de 🚀 Lanzamientos |
 | `public/index.html` | Esqueleto de la interfaz: barra lateral, barra superior y ventanas |
 | `public/app.css` | Estilos de toda la interfaz (tema oscuro, escritorio y móvil) |

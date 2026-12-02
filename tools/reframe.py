@@ -182,6 +182,9 @@ def find_webcam(tracks, n, aw, ah):
         if small and still and edge_x and edge_y:
             if best is None or t["n"] > best["n"]:
                 best = t
+    # si hay OTRA persona de tamaño parecido todo el rato, no es una webcam sobre un juego: es gente conversando
+    if best is not None and any(t is not best and t["n"] >= n * 0.45 and t["w"] >= best["w"] * 0.6 for t in tracks):
+        return None
     return best
 
 
@@ -260,6 +263,43 @@ def plan_talk(frames, tracks, cuts, n, words):
                     cur = win
                 owner[i] = cur
     return owner
+
+
+def crop_x_at(shots, i):
+    """x del recorte vigente en el fotograma i (shots: [{t, x, y}] ordenados)."""
+    x = shots[0]["x"] if shots else 0
+    for sh in shots:
+        if sh["t"] <= i / FPS + 1e-6:
+            x = sh["x"]
+        else:
+            break
+    return x
+
+
+def crop_misses(tracks, shots, cw, sc, n):
+    """Fracción de fotogramas (con alguna persona importante visible) en que el recorte deja a alguna fuera."""
+    seen = miss = 0
+    for i in range(n):
+        pts = [t["pts"][i] for t in tracks if i in t["pts"]]
+        if not pts:
+            continue
+        seen += 1
+        x0 = crop_x_at(shots, i)
+        if any(not (x0 <= (p[0] + p[2] / 2) * sc <= x0 + cw) for p in pts):
+            miss += 1
+    return miss / seen if seen else 0.0
+
+
+def motion_inside(frames, shots, cw, sc, n):
+    """Parte del movimiento total que cae dentro del recorte (0..1)."""
+    tot = ins = 0.0
+    for i in range(1, n):
+        d = cv2.absdiff(cv2.cvtColor(frames[i], cv2.COLOR_BGR2GRAY), cv2.cvtColor(frames[i - 1], cv2.COLOR_BGR2GRAY)).astype(np.float64).sum(axis=0)
+        x0 = int(crop_x_at(shots, i) / sc)
+        x1 = int((crop_x_at(shots, i) + cw) / sc)
+        tot += d.sum()
+        ins += d[max(0, x0):max(0, x1)].sum()
+    return ins / tot if tot > 0 else 1.0
 
 
 def to_shots(owner, cuts, n, words):
@@ -373,6 +413,26 @@ def main():
                 continue  # mismo encuadre: no cortar por nada
             out.append({"t": round(t, 2), "x": xy[0], "y": xy[1]})
             last_xy = xy
+        # ¿el recorte deja fuera a alguien importante? (persona grande y presente buena parte del tramo)
+        imp = [t for t in main_tr if t["n"] >= n * 0.25 and t["h"] * sc >= fh_med * 0.6]
+        frac = crop_misses(imp, out, cw, sc, n)
+        res["missing"] = round(frac, 3)
+        if frac > 0.35:
+            pers = sorted([t for t in imp if t["n"] >= n * 0.5], key=lambda t: t["cx"])
+            if len(pers) == 2 and abs(pers[1]["cx"] - pers[0]["cx"]) * sc > cw * 0.6:
+                # dos personas que no caben juntas: una arriba y otra abajo (cada una entera, sin cortar caras)
+                crops = []
+                for t in pers:
+                    ch2 = min(H, max(H * 0.5, t["h"] * sc * 3.0))
+                    cw2 = min(W, ch2 * 9 / 8)
+                    ch2 = cw2 * 8 / 9
+                    x0 = min(max(0, t["cx"] * sc - cw2 / 2), W - cw2)
+                    y0 = min(max(0, t["cy"] * sc - ch2 * 0.42), H - ch2)
+                    crops.append({"x": ev(x0), "y": ev(y0), "w": ev(cw2), "h": ev(ch2)})
+                res.update(layout="duo", top=crops[0], bottom=crops[1])
+                return write(out_file, res)
+            res.update(layout="full", reason="recortar dejaría fuera a personas importantes")
+            return write(out_file, res)
         res.update(layout="talk", crop={"w": ev(cw), "h": ev(ch)}, shots=out,
                    speakers=len(set(id(t) for _, t, _ in shots if t is not None)))
         return write(out_file, res)
@@ -385,6 +445,12 @@ def main():
     for si, a in enumerate(cuts):
         mx = motion_center_x(frames, a, bounds[si + 1]) * sc
         out.append({"t": round(a / FPS, 2), "x": ev(min(max(0, mx - cw / 2), W - cw)), "y": 0})
+    # sin caras: solo se recorta si casi todo el movimiento cabe en el recorte; si no, video completo
+    inside = motion_inside(frames, out, cw, sc, n)
+    res["motionInside"] = round(inside, 3)
+    if inside < 0.6:
+        res.update(layout="full", reason="la acción ocupa todo el ancho del video")
+        return write(out_file, res)
     res.update(layout="center", crop={"w": ev(cw), "h": ev(ch)}, shots=out)
     write(out_file, res)
 

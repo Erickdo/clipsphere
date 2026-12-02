@@ -5,6 +5,13 @@ const file = process.argv[2], b = path.basename(file, path.extname(file));
 const outDir = (() => { const i = process.argv.indexOf("--output_dir"); return i > 0 ? process.argv[i + 1] : process.cwd(); })();
 const filler = "bueno entonces vamos a ver lo que tenemos hoy en el programa y seguimos hablando de lo de siempre".split(" ");
 const strong = "¡Mano tú me robaste! ¡Eso es mentira! ¿Por qué dices eso? ¡Cállate, respeta! jajaja no puede ser".split(" ");
+// Guion propio (pruebas de acontecimientos): CS_TEST_WORDS = [{t, w, s?}]
+if (process.env.CS_TEST_WORDS) {
+  const g = JSON.parse(fs.readFileSync(process.env.CS_TEST_WORDS, "utf8"));
+  const segs = g.map((x) => ({ start: x.t, end: x.t + 0.35, word: " " + x.w }));
+  fs.writeFileSync(path.join(outDir, b + ".json"), JSON.stringify({ segments: [{ start: 0, end: segs.length ? segs[segs.length - 1].end : 1, text: "x", words: segs }] }));
+  process.exit(0);
+}
 const ws = []; let s = 0, i = 0;
 while (s < 900) { const w = s > 40 && s < 52 ? strong[i % strong.length] : filler[i % filler.length]; ws.push({ start: s, end: s + 0.35, word: " " + w + (i % 18 === 17 ? "." : "") }); s += 0.42; i++; }
 fs.writeFileSync(path.join(outDir, b + ".json"), JSON.stringify({ segments: [{ start: 0, end: 900, text: "x", words: ws }] }));

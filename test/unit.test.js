@@ -162,3 +162,88 @@ test("registro de seguridad: sin secretos, con rotación y sin inundarse", () =>
   assert.ok(fs.existsSync(L.file + ".1") && fs.existsSync(L.file + ".2"), "rotó");
   assert.ok(!fs.existsSync(L.file + ".3"), "solo se guardan 2 rotaciones");
 });
+
+// ---------- Acontecimientos (Event Story Detection) ----------
+const story = require("../lib/story");
+const audioev = require("../lib/audioev");
+const render = require("../lib/render");
+/** Guion de palabras con tiempos: [[segundo, "frase"], …] */
+function script(lines, { fill = true, until = 200 } = {}) {
+  const w = []; let t = 0;
+  const say = (txt) => { for (const x of txt.split(" ")) { w.push({ t: +t.toFixed(2), w: x }); t += 0.42; } t += 0.6; };
+  for (const [at, txt] of lines) { while (fill && t < at - 4) say("bueno seguimos hablando de lo de siempre."); if (t < at) t = at; say(txt); }
+  while (fill && t < until) say("bueno seguimos hablando de lo de siempre.");
+  return w;
+}
+const series = (n, spans = {}) => { const s = {}; for (const k of ["risa", "grito", "aplausos", "llanto", "sorpresa", "musica", "habla", "silencio"]) s[k] = Array(n).fill(0); for (const [k, a, b, v] of Object.values(spans)) for (let t = a; t < b; t++) s[k][t] = v; Object.defineProperty(s, "_thr", { value: audioev.calibrate(s), enumerable: false }); return s; };
+const run = (words, clips, extra = {}) => story.analyzeStories({ clips, words, loudness: Array(220).fill(-40), cfg: { minSeconds: 20, maxSeconds: 60 }, info: {}, ...extra });
+
+test("acontecimientos · una amenaza verbal se detecta con su frase y su contexto", () => {
+  const w = script([[60, "¿Y tú qué dijiste de mí?"], [64, "Te voy a dar una lección, vas a ver, cuidado conmigo."]]);
+  const r = run(w, [{ start: 64, end: 90, score: 60 }]);
+  const c = r.clips[0];
+  assert.equal(c.eventKey, "amenaza");
+  assert.ok(c.start <= 60.1, "incluye la pregunta de antes: " + c.start);
+  assert.ok(c.evidence.some((e) => e.kind === "frase" && /lección/.test(e.detalle)));
+  assert.match(c.title, /«Te voy a dar una lección/);
+  assert.ok(!c.needsReview && c.confidence >= 0.45);
+});
+
+test("acontecimientos · frases parecidas que NO son el acontecimiento", () => {
+  const w = script([[30, "Mira, te voy a contar algo de la receta, te voy a decir el secreto de la salsa."], [80, "Cuando hables con ella mándale un beso a tu mamá de mi parte."], [130, "Eso es un problema de la cocina, la culpa es del horno que está viejo."]]);
+  const r = run(w, [{ start: 28, end: 52, score: 60 }, { start: 78, end: 100, score: 55 }, { start: 128, end: 150, score: 55 }]);
+  const k = r.clips.map((c) => c.eventKey);
+  assert.ok(!k.includes("amenaza"), "«te voy a contar» no es amenaza");
+  assert.ok(!k.includes("romance"), "«un beso a tu mamá» no es romance");
+  assert.ok(!k.includes("discusion") && !k.includes("enfrentamiento"), "palabras fuertes dichas con calma no son discusión");
+  for (const c of r.clips) assert.ok(c.needsReview || c.eventKey === "destacado" || c.confidence < 0.45 || !["amenaza", "romance", "discusion"].includes(c.eventKey));
+});
+
+test("acontecimientos · risas que se oyen: el clip incluye lo que las provocó y nunca inventa la cita", () => {
+  const w = script([[100, "Y entonces el perro se comió el pastel completo de cumpleaños."]]);
+  const s = series(220, { a: ["risa", 106, 112, 0.3] });
+  const r = run(w, [{ start: 20, end: 45, score: 50 }], { audio: s });
+  const c = r.clips.find((x) => x.eventKey === "risas");
+  assert.ok(c, "la evidencia propone el momento de risas aunque el motor no lo eligió");
+  assert.ok(c.start <= 100.1 && c.end >= 111, `contexto completo [${c.start}–${c.end}]`);
+  assert.ok(c.evidence.some((e) => e.kind === "sonido" && /Risas/.test(e.detalle)));
+  assert.match(c.title, /perro se comió/);
+});
+
+test("acontecimientos · sin palabras ni sonido claro, solo volumen, no se confirma", () => {
+  const w = script([], { until: 120 });
+  const loud = Array(220).fill(-40); for (let t = 60; t < 70; t++) loud[t] = -12;
+  const r = story.analyzeStories({ clips: [{ start: 55, end: 80, score: 70 }], words: w, loudness: loud, cfg: { minSeconds: 20, maxSeconds: 60 }, info: {} });
+  assert.equal(r.clips[0].eventKey, "destacado");
+  assert.ok(r.clips[0].needsReview && r.clips[0].confidence <= 0.3);
+});
+
+test("acontecimientos · el mismo hecho no sale dos veces", () => {
+  const w = script([[60, "¡Eso es mentira, Carla!"], [63, "¡No es verdad lo que tú dices!"], [66, "¡Ya basta, déjame tranquila!"]]);
+  const r = run(w, [{ start: 55, end: 80, score: 60 }, { start: 60, end: 85, score: 58 }]);
+  assert.equal(r.clips.filter((c) => c.start < 70 && c.end > 62).length, 1);
+});
+
+test("acontecimientos · citas cortas, sin palabras sueltas al final", () => {
+  assert.equal(story.quoteOf("Me caí en la piscina con la ropa puesta y todos se rieron de mí", 6).split(" ").length <= 7, true);
+  assert.ok(!/\b(de|la|el|que)…$/.test(story.quoteOf("La verdad es que me arrepiento de haber entrado a la casa", 7)));
+});
+
+test("sonidos · umbrales calibrados por video y tramos", () => {
+  const s = series(60, { a: ["risa", 10, 14, 0.3], b: ["aplausos", 30, 31, 0.5] });
+  const sp = audioev.spans(s, 0, 60, ["risa", "aplausos"], 2, s._thr);
+  assert.deepEqual(sp.map((x) => [x.kind, x.t0, x.t1]), [["risa", 10, 14]], "solo cuenta lo que dura lo suficiente");
+  const noisy = series(60); noisy.risa = noisy.risa.map(() => 0.2);
+  assert.ok(audioev.calibrate(noisy).risa > 0.2, "si todo el video «suena a risa», el umbral sube");
+});
+
+test("composición · texto y video no se pisan en ningún formato de origen", () => {
+  for (const [w, h] of [[1920, 1080], [1280, 720], [1080, 1080], [1440, 1080]]) {
+    const L = render.fullFrameLayout(w, h);
+    assert.ok(L, `${w}x${h}`);
+    assert.ok(L.titleY <= L.y, "el título queda encima del video");
+    assert.ok(L.y + L.h <= 1920 - L.subMarginV + 10, "los subtítulos quedan debajo del video");
+  }
+  assert.equal(render.fullFrameLayout(1080, 1920), null, "un video vertical no necesita bandas");
+  assert.ok(render.titleSize("Corto") > render.titleSize("Un título bastante más largo que ocupa dos o tres líneas en pantalla"));
+});

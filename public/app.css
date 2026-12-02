@@ -601,3 +601,31 @@ pre.log{font-family:var(--mono);font-size:12px;color:#c4c1ba;max-height:240px;ov
 }
 @media (hover:none){ .clip .media .play{opacity:1;background:none} .clip .media .play i{width:44px;height:44px;font-size:20px} }
 @media (prefers-reduced-motion:reduce){ *{animation:none !important;transition:none !important} }
+
+/* ---------- acontecimientos (Event Story Detection) ---------- */
+.story{margin:12px 0 4px}
+.story .sbar{position:relative;height:6px;border-radius:4px;background:linear-gradient(90deg,var(--s3),var(--acc-soft),var(--s3));margin:6px 6px 10px}
+.story .dot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--s1);border:2px solid var(--tx2)}
+.story .dot.detonante{border-color:var(--warn)} .story .dot.climax{border-color:var(--err);background:var(--err)} .story .dot.reaccion{border-color:var(--acc)}
+.story ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.story li{display:grid;grid-template-columns:78px 46px 1fr;gap:8px;font-size:12.5px;align-items:baseline}
+.story li b{font-weight:600;color:var(--tx2)} .story li .mono{color:var(--mute);font-size:11.5px}
+.story li span:last-child{color:var(--tx);min-width:0;overflow-wrap:anywhere}
+.evbox{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--s2)}
+.evbox>b{display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:6px;color:var(--tx2)}
+.evl{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.evl li{display:grid;grid-template-columns:16px 40px 1fr;gap:8px;font-size:12.5px;align-items:baseline}
+.evl li i{color:var(--acc)} .evl li .mono{color:var(--mute);font-size:11.5px} .evl li span:last-child{overflow-wrap:anywhere}
+.reasons{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.reasons .rs{font-size:12px;border-radius:6px;padding:2px 8px;background:var(--s3);color:var(--tx2)}
+.reasons .rs.up{background:var(--ok-soft);color:var(--ok)} .reasons .rs.down{background:var(--warn-soft);color:var(--warn)}
+.topts{margin-top:10px;display:grid;gap:6px}
+.topts>b{font-size:12.5px;color:var(--tx2)}
+.topt{border:1px solid var(--line);border-radius:8px;padding:7px 10px;display:grid;gap:2px;font-size:13px}
+.topt small{color:var(--mute);font-size:11.5px} .topt.on{border-color:var(--acc-line);background:var(--acc-soft)}
+.topt.pick{cursor:pointer} .topt.pick:hover{border-color:var(--acc-line)}
+.evst{flex:none}
+.edform{display:grid;gap:12px}
+.edform .flab{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.edform .cnt{color:var(--mute);font-size:11.5px;font-weight:500;flex:none}
+.edform textarea{min-height:110px;resize:vertical}

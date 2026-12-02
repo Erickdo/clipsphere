@@ -14,6 +14,10 @@ const SETS = [
     <div class="fields c4">${fld("lwAudio", "🔊 Volumen", "gritos, risas", 'type="number" step="0.05" min="0" max="1" placeholder="auto"')}${fld("lwLexico", "💬 Palabras clave", "", 'type="number" step="0.05" min="0" max="1" placeholder="auto"')}${fld("lwRitmo", "⏩ Ritmo al hablar", "", 'type="number" step="0.05" min="0" max="1" placeholder="auto"')}${fld("lwEscenas", "🎬 Cambios de escena", "", 'type="number" step="0.05" min="0" max="1" placeholder="auto"')}</div>
     ${fld("momentTopics", "Temas del momento", "Separados por coma: suben los clips que los mencionan. También sirve un archivo momento.txt junto a ClipSphere.", 'placeholder="ej.: Mundial, elecciones, dembow, apagón"')}
     ${swt("trimSilences", "Quitar pausas muertas", "Recorta los silencios dentro de cada clip, sin tocar silencios con risas o gritos.")}
+    <p class="mute small" style="margin:6px 0 -2px"><b>Detección de acontecimientos</b> (gratis, en tu PC). Si se apagan o fallan, ClipSphere sigue con las palabras y el volumen.</p>
+    <div class="svc" data-x="aimod"></div>
+    ${swt("audioModel", "Detectar sonidos con IA local", "Risas, gritos, aplausos y llanto con un modelo de audio (EfficientAT, 20 MB). La primera vez instala onnxruntime con Python (~1 min).")}
+    ${swt("visualScan", "Revisar la imagen de cada clip", "Cuenta las personas en cuadro y los movimientos bruscos (OpenCV). Nunca afirma un beso o un golpe solo por la imagen.")}
     <div class="fields">${fld("liveScanMinutes", "Directos: revisar lo nuevo cada (min)", "", 'type="number" min="2" max="30"')}${fld("liveMinutes", "En vivo pegado en Crear clips: minutos a grabar", "", 'type="number" min="1" max="240"')}</div>`],
   ["ia", "Inteligencia artificial", "ti-sparkles", "Los clips NO usan IA de pago: los elige el motor local. Una IA gratis solo escribe los textos de las misiones 1, 2 y 4 de Lanzamientos.", () => `
     <div class="note info"><i class="ti ti-info-circle"></i><div>Usa <b>Gemini</b> (clave gratis, en <a class="link" href="#/ajustes/conexiones">Conexiones y claves</a>) u <b>Ollama</b> si lo tienes instalado en esta PC.</div></div>
@@ -142,13 +146,19 @@ CS.view("ajustes", {
       await api("/api/config", { method: "POST", body });
       await CS.loadCfg(); this.fill(f); toast("Ajustes guardados");
       CS.refreshSys(); if (f.dataset.k === "respaldos") this.extra("respaldos");
-      if (f.dataset.k === "conexiones" || f.dataset.k === "transcripcion") this.extra(f.dataset.k);
+      if (["conexiones", "transcripcion", "motor"].includes(f.dataset.k)) this.extra(f.dataset.k);
     } catch (e) { toast(e.message, 4000, "err"); }
     finally { b.classList.remove("busy"); this.dirty(f); }
   },
   row: (kind, name, sub, btn = "") => `<div class="s"><span class="dot ${kind}"></span><div class="t">${name}<small>${sub}</small></div>${btn}</div>`,
   async extra(k) {
     const box = (x) => $(`.st-p[data-k="${k}"] [data-x="${x}"]`);
+    if (k === "motor") {
+      const c = (await CS.refreshSys()).check, a = c?.audioModel || {};
+      const st = !a.enabled ? ["", "Apagado"] : a.state === "ok" ? ["ok", "Instalado y funcionando"] : a.state === "fail" ? ["warn", `No se pudo instalar: ${escH(a.error || "error")}. Se sigue sin él.`] : !a.present ? ["warn", "Falta el archivo del modelo (tools/audio_mn10.onnx)"] : ["", "Se instala solo la primera vez que procese un video"];
+      box("aimod").innerHTML = this.row(st[0], "Modelo de sonidos", st[1]);
+      return;
+    }
     if (k === "transcripcion") {
       const c = (await CS.refreshSys()).check, cfg = CS.cfg;
       box("trans").innerHTML = [

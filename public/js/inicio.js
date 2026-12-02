@@ -97,6 +97,7 @@ CS.view("inicio", {
       rows.push(row(c.tools.ytdlp ? "ok" : "err", "Descargador (yt-dlp)", c.tools.ytdlp ? "Instalado · se actualiza solo al abrir" : "Falta: cierra ClipSphere y ejecuta instalar.bat"));
       rows.push(row(c.tools.ffmpeg ? "ok" : "err", "Video y audio (ffmpeg)", c.tools.ffmpeg ? "Instalado" : "Falta: cierra ClipSphere y ejecuta instalar.bat"));
       rows.push(row(c.hasGroq ? "ok" : c.tools.whisper ? "ok" : "warn", "Transcripción", c.hasGroq ? "Con clave en la nube (Deepgram o Groq)" : c.tools.whisper ? "Whisper en tu PC (gratis, más lento)" : "Para videos sin subtítulos falta Whisper: ejecuta instalar.bat"));
+      { const am = c.audioModel || {}; rows.push(row(!am.enabled ? "" : am.state === "fail" ? "warn" : "ok", "Sonidos con IA local", !am.enabled ? "Apagado (Ajustes → Motor)" : am.state === "fail" ? `No disponible: ${escH(am.error || "")}. Se sigue sin él.` : am.state === "ok" ? "Risas, gritos, aplausos y llanto · funcionando" : "Se prepara solo con el primer video")); }
       if (!c.fontOk) rows.push(row("warn", "Fuente de los subtítulos", "No encuentro el archivo: revisa Ajustes → Subtítulos"));
     }
     if (bk) rows.push(row(!bk.enabled || !bk.dir || bk.error ? "warn" : "ok", "Respaldo automático", !bk.enabled ? "Desactivado" : !bk.dir ? "No encontré OneDrive ni Google Drive" : bk.error ? "Último intento falló" : bk.last ? `Al día · ${ago(bk.last.at)}` : "Pendiente del primer respaldo"));

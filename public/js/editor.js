@@ -1,6 +1,7 @@
 // ClipSphere © 2026 NexTech360 (Erick Ramírez). Editor de clips: reproductor 9:16, línea de tiempo (posición en el
 // video original y palabras del subtítulo), datos del clip, subtítulos, estilo, portada y exportación.
-// Lo que todavía no existe en el servidor (volver a renderizar con otro inicio/final, editar el texto) se marca como PENDIENTE.
+// Los textos (título, texto secundario, descripción, hashtags, portada) se editan aquí y el clip se puede volver a
+// renderizar con ellos. Lo que todavía no existe (recortar inicio/final) se marca como PENDIENTE.
 "use strict";
 const PEND = (t) => `<span class="badge pend" title="Todavía no está disponible">Pendiente</span>${t ? ` <span class="mute small">${t}</span>` : ""}`;
 
@@ -38,7 +39,7 @@ CS.view("editor", {
             </div>
           </div>
           <div class="card insp">
-            <div class="tabs" id="edTabs">${[["clip", "Clip"], ["subs", "Subtítulos"], ["estilo", "Estilo"], ["portada", "Portada"], ["exportar", "Exportar"]].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join("")}</div>
+            <div class="tabs" id="edTabs">${[["clip", "Clip"], ["textos", "Textos"], ["subs", "Subtítulos"], ["estilo", "Estilo"], ["portada", "Portada"], ["exportar", "Exportar"]].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join("")}</div>
             <div id="edPane"></div>
           </div>
         </div>
@@ -60,8 +61,12 @@ CS.view("editor", {
     $("#edFull", el).onclick = () => { const f = $("#edFrame"); (f.requestFullscreen ? f.requestFullscreen() : v.webkitEnterFullscreen?.())?.catch?.(() => {}); };
     $("#edTrackW", el).onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); if (v.duration) v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration; };
     $("#edTrackSrc", el).onclick = (e) => { const o = e.target.closest("[data-c]"); if (o && o.dataset.c !== this.clip?.id) CS.go(`#/editor/${encodeURIComponent(this.job.id)}/${encodeURIComponent(o.dataset.c)}`); };
+    el.addEventListener("input", (e) => { const f = e.target.closest("[data-max]"); if (f) { const n = f.closest(".field")?.querySelector(".cnt"); if (n) n.textContent = `${f.value.length}/${f.dataset.max}`; } });
     el.addEventListener("click", (e) => {
       const w = e.target.closest("[data-wt]"); if (w && v.duration) { v.currentTime = this.toVideo(+w.dataset.wt); v.play().catch(() => {}); }
+      const tp = e.target.closest("[data-topt]"); if (tp) { const f = $("#edF_title"); f.value = tp.dataset.topt; f.dispatchEvent(new Event("input")); $$("#edPane .topt").forEach((x) => x.classList.toggle("on", x === tp)); }
+      if (e.target.closest("#edSave")) this.saveTexts();
+      if (e.target.closest("#edRerender")) this.rerender();
       const o = e.target.closest("#edOpen"); if (o) api(`/api/jobs/${encodeURIComponent(this.job.id)}/open`, { method: "POST" }).then(() => toast("Abriendo la carpeta en la laptop"), (err) => toast(err.message, 3000, "err"));
     });
     document.addEventListener("keydown", (e) => {
@@ -137,6 +142,48 @@ CS.view("editor", {
       if (i !== this.curW) { $("#edWords .cur")?.classList.remove("cur"); const s = $(`#edWords [data-i="${i}"]`); if (s) { s.classList.add("cur"); if (!v.paused) s.scrollIntoView({ block: "nearest" }); } this.curW = i; }
     }
   },
+  textsPane(c) {
+    const local = !CS.remote, desc = String(c.description || "").split("\nFuente:")[0];
+    const F = (id, label, val, max, area) => `<label class="field"><span class="flab">${label}<span class="cnt">${String(val || "").length}/${max}</span></span>${area
+      ? `<textarea id="edF_${id}" class="input" data-max="${max}" maxlength="${max}">${escH(val || "")}</textarea>`
+      : `<input id="edF_${id}" class="input" data-max="${max}" maxlength="${max}" value="${escH(val || "")}">`}</label>`;
+    const opts = (c.titleOptions || []).filter((o) => o.title);
+    return `<div class="edform">
+      ${c.needsReview ? `<div class="note warn"><i class="ti ti-eye-check"></i><div><b>Revisa este clip antes de publicarlo.</b> La detección tiene poca confianza${CS.conf(c) != null ? ` (${CS.conf(c)}%)` : ""}: confirma que el título describe lo que de verdad pasa.</div></div>` : ""}
+      ${F("title", "Título", c.title, 100)}
+      ${opts.length > 1 ? `<div class="topts" style="margin-top:-4px"><b>Otras propuestas (toca una para usarla)</b>${opts.map((o) => `<div class="topt pick${o.title === c.title ? " on" : ""}" data-topt="${escH(o.title)}"><span>${escH(o.title)}</span><small>${escH(o.evidencia || "")}</small></div>`).join("")}</div>` : ""}
+      ${F("subtitle", "Texto secundario (opcional, va debajo del título)", c.subtitle, 80)}
+      ${F("description", "Descripción", desc, 600, true)}
+      ${F("hashtags", "Hashtags (separados por espacio)", (c.hashtags || []).join(" "), 300)}
+      ${F("coverText", "Texto de la portada", c.coverText, 40)}
+      <p class="mute small">El título y el texto secundario van <b>dentro del video</b>: después de cambiarlos, vuelve a renderizar el clip. La descripción, los hashtags y la portada se actualizan al guardar.</p>
+      ${c.edited?.videoTitleStale ? `<div class="note warn"><i class="ti ti-refresh-alert"></i><div>El video todavía muestra el título anterior. Dale a <b>Volver a renderizar</b>.</div></div>` : ""}
+      <div class="row"><button class="btn primary sm" id="edSave"><i class="ti ti-device-floppy"></i>Guardar textos</button><button class="btn sm" id="edRerender"><i class="ti ti-refresh"></i>Volver a renderizar</button></div>
+      ${c.edited?.at ? `<p class="mute small">Editado ${escH(fdate(c.edited.at))}${c.edited.renderedAt ? ` · renderizado ${escH(fdate(c.edited.renderedAt))}` : ""}</p>` : ""}
+    </div>`;
+  },
+  async saveTexts() {
+    const j = this.job, c = this.clip, b = $("#edSave"), v = (k) => $(`#edF_${k}`).value;
+    if (!v("title").trim()) return toast("El título no puede quedar vacío", 3000, "err");
+    b.disabled = true; b.classList.add("busy");
+    try {
+      const r = await api(`/api/jobs/${encodeURIComponent(j.id)}/clips/${encodeURIComponent(c.id)}`, { method: "PATCH", body: { title: v("title"), subtitle: v("subtitle"), description: v("description"), hashtags: v("hashtags"), coverText: v("coverText") } });
+      Object.assign(c, r.clip); CS.lib.dirty();
+      toast(r.changed.length ? `Guardado: ${r.changed.join(", ")}` : "No había cambios");
+      if (r.changed.includes("texto de portada")) { const im = $("#edPane .cover-img"); if (im) im.src = CS.fileUrl(j.id, c.cover) + "?t=" + Date.now(); }
+      CS.setHead("Editor de clips", c.title); this.pane();
+    } catch (e) { toast(e.message, 4000, "err"); } finally { b.disabled = false; b.classList.remove("busy"); }
+  },
+  async rerender() {
+    const j = this.job, c = this.clip, b = $("#edRerender");
+    if (!(await CS.confirm({ title: "¿Volver a renderizar este clip?", text: "Se crea otra vez el video con el título y los textos guardados. Tarda lo mismo que un clip nuevo y reemplaza el MP4 actual.", ok: "Renderizar", danger: false }))) return;
+    b.disabled = true; b.classList.add("busy"); b.innerHTML = `<i class="ti ti-loader-2"></i>Renderizando…`;
+    try {
+      const r = await api(`/api/jobs/${encodeURIComponent(j.id)}/clips/${encodeURIComponent(c.id)}/rerender`, { method: "POST" });
+      Object.assign(c, r.clip); CS.lib.dirty(); toast("Clip renderizado de nuevo");
+      if (this.clip.id === c.id) { const vd = this.v; vd.src = CS.fileUrl(j.id, c.file) + "?t=" + Date.now(); vd.poster = CS.fileUrl(j.id, c.cover) + "?t=" + Date.now(); vd.load(); this.pane(); }
+    } catch (e) { toast(e.message, 6000, "err"); this.pane(); }
+  },
   pane() {
     const j = this.job, c = this.clip, cfg = CS.cfg || {};
     $$("#edTabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === this.tab));
@@ -150,13 +197,18 @@ CS.view("editor", {
           <dt>Categoría</dt><dd style="font-family:var(--sans)">${escH(c.category || c.label || "—")}</dd>
           <dt>Puntuación</dt><dd>${s ? `${s}/100 · ${escH(CS.level(c))}` : "—"}</dd>
           ${c.participants?.length ? `<dt>Participantes</dt><dd style="font-family:var(--sans)">${escH(c.participants.join(", "))}</dd>` : ""}
+          ${CS.conf(c) != null ? `<dt>Confianza</dt><dd>${CS.conf(c)}%${c.needsReview ? " · <b style=\"color:var(--warn)\">requiere revisión</b>" : ""}</dd>` : ""}
+          ${c.eventTime != null ? `<dt>Momento clave</dt><dd>${fmt(c.eventTime)} del original</dd>` : ""}
         </dl>
+        ${c.story ? CS.storyLine(c) : ""}
+        ${c.evidence?.length ? `<div class="evbox"><b><i class="ti ti-search"></i>Evidencia</b><ul class="evl">${CS.evidenceList(c)}</ul></div>` : ""}
         ${c.hook ? `<p class="mute" style="font-style:italic;margin-top:12px">«${escH(c.hook)}»</p>` : ""}
         <a class="btn ghost sm" style="margin-top:12px" href="#/viral/${encodeURIComponent(j.id)}/${encodeURIComponent(c.id)}"><i class="ti ti-chart-dots-3"></i>Ver por qué se eligió</a>
         <div class="note pend" style="margin-top:14px"><i class="ti ti-clock"></i><div><b>Recortar inicio y final</b> y volver a renderizar el clip: pendiente para un próximo bloque. Hoy el tramo lo elige el motor.</div></div>`,
+      textos: this.textsPane(c),
       subs: `<p class="mute small" style="margin-bottom:10px">Palabras del clip según la transcripción. En <b style="color:var(--acc)">amarillo</b>, las que el clip resalta. Toca una para ir a ese punto (posición aproximada si se quitaron pausas).</p>
         ${this.words === null ? `<div class="loading"><i class="ti ti-loader-2"></i>Cargando subtítulos…</div>` : this.words.length ? `<div class="words" id="edWords">${this.words.map((w, i) => `<span data-i="${i}" data-wt="${w.t}" class="${w.hl ? "hl" : ""}">${escH(w.w)}</span>`).join(" ")}</div>` : `<div class="note warn"><i class="ti ti-alert-triangle"></i><div>${escH(this.wordsNote || "Este clip no tiene palabras guardadas.")}</div></div>`}
-        <div class="note pend" style="margin-top:14px"><i class="ti ti-clock"></i><div><b>Editar el texto de los subtítulos</b> y quitar o añadir resaltados: pendiente. Hoy van tal cual los dijo la persona.</div></div>`,
+        <div class="note pend" style="margin-top:14px"><i class="ti ti-clock"></i><div><b>Corregir palabras sueltas del subtítulo</b>: pendiente. Hoy van tal cual los dijo la persona. El título y los demás textos se editan en <b>Textos</b>.</div></div>`,
       estilo: `<div class="kstat"><div class="t"><b>Texto</b><small>MAYÚSCULAS, con borde, centrado abajo</small></div><span class="badge ok">Activo</span></div>
         <div class="kstat"><div class="t"><b>Fuente</b><small>${escH(cfg.fontName || "—")}</small></div>${CS.remote ? "" : `<a class="btn ghost sm" href="#/ajustes/subtitulos">Cambiar</a>`}</div>
         <div class="kstat"><div class="t"><b>Resaltado de palabras</b><small>Las importantes van en amarillo</small></div><span class="badge ok">Activo</span></div>

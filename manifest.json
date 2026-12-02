@@ -1,10 +1,8 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "date": "2026-12-02",
   "notes": [
-    "Nueva interfaz: barra lateral con una sección para cada cosa (Inicio, Crear clips, Directos, Editor, Inteligencia viral, Biblioteca, Publicaciones, Lanzamientos, Historial y Ajustes en 13 partes).",
-    "Buscador global, notificaciones, favoritos y vista móvil con menú.",
-    "Cada clip guarda por qué lo eligió el motor (también en publicar.txt)."
+    "Acontecimientos: detección por evidencia (palabras, volumen, silencios y sonidos con IA local), historia completa de cada momento, confianza y revisión, hasta 3 títulos con su cita, edición de textos y re-render, estados en directos y encuadre que nunca deja a nadie fuera"
   ],
   "files": [
     {
@@ -13,7 +11,7 @@
     },
     {
       "path": "CLIPSPHERE-INFO.md",
-      "sha256": "cb83b3994112c9d7b52ed140a2a18a9f58a7b747816432f76677af45f77fa7cf"
+      "sha256": "bd694f63b2983d8f5f148fbf8aa5b3ceb0471a6da13e9fe4c63289cfc1541a69"
     },
     {
       "path": "LEEME-PRIMERO.txt",
@@ -25,7 +23,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "d88faa97b5e3228585c01b5358fe0ded9cdded0ddaf25bd31c9e51f589494e00"
+      "sha256": "28fcc309fccd26d74ec2a753654a299d9f6b8e200b7df5e5a5d3d3ba69dee7fe"
     },
     {
       "path": "iniciar.bat",
@@ -34,6 +32,10 @@
     {
       "path": "instalar.bat",
       "sha256": "425a9eb09914a7f23feac7fb5f35d214f200485d42e147c6b9ab1fc9c2cacfc7"
+    },
+    {
+      "path": "lib/audioev.js",
+      "sha256": "7bdabd1ba37e7666a822c513939f398cf3439020596ff89a4e20a2ad7a537bd0"
     },
     {
       "path": "lib/backup.js",
@@ -61,15 +63,15 @@
     },
     {
       "path": "lib/pipeline.js",
-      "sha256": "c2fec7eb21c0d8d1c5fdd8c568ff5caeb91a939ec98c394762d8b850a2eeefe2"
+      "sha256": "65d6c3bfe337d1faf1a9bcd426c7fd67c72495f392b89f16606cba7cc81b1247"
     },
     {
       "path": "lib/reframe.js",
-      "sha256": "140da096e382b0369d171dcec47026de93da503104fbbff6d8c13c136594a9a1"
+      "sha256": "b84a642495baef12c26efc4c09ec6d54ab7535ebbb89b4e419b35606a7203f93"
     },
     {
       "path": "lib/render.js",
-      "sha256": "d03d2e139a8fb99055e9a6f4bdd4d27eff7128fdb539d78edc2f0aa912bfc1f6"
+      "sha256": "2e8df2c6c84394a78d1f6594160a97dfb50f3ae2cee88e9d75cdd94a005f748b"
     },
     {
       "path": "lib/research.js",
@@ -82,6 +84,10 @@
     {
       "path": "lib/security.js",
       "sha256": "1e12b840217b33b809af7d43e8747a453d656a780a32a8ce4be711d73cfd43b7"
+    },
+    {
+      "path": "lib/story.js",
+      "sha256": "06a87a013a1de5c323cbc0c6f98c8f73d6960952b23007aab49ba45ee897c753"
     },
     {
       "path": "lib/subs.js",
@@ -100,6 +106,10 @@
       "sha256": "cdb36581e0781319ddd808e4db3d3429e9215b4c041e60017d694700778a71fb"
     },
     {
+      "path": "lib/visual.js",
+      "sha256": "90e51918c5356478b836bcc0ba08c21bf14fd14a4a2e92c02b9c4b31217dbd99"
+    },
+    {
       "path": "make-manifest.js",
       "sha256": "f56174c73ac5e125c8fe992055e8323e5d0c3cb0bc4b10d33f592343f2638b11"
     },
@@ -109,7 +119,7 @@
     },
     {
       "path": "public/app.css",
-      "sha256": "04baf852f64d2aa761f97f866e704c1e8c47e1e2f9dc0fc797ed00a6a400762c"
+      "sha256": "bd93b73c16af1e41b830b446a8c12ac028212116f035aa3f88164b6ba8b19ca6"
     },
     {
       "path": "public/index.html",
@@ -117,7 +127,7 @@
     },
     {
       "path": "public/js/ajustes.js",
-      "sha256": "c847dcd9819c0237d601a3ea30fe3ff6751d56876b3d0fe745d4a6e95cc82c8e"
+      "sha256": "82ed9e2c6f40c101efc160f6ca45c27851a52088945aef339037af8e16d4ba0d"
     },
     {
       "path": "public/js/biblioteca.js",
@@ -125,7 +135,7 @@
     },
     {
       "path": "public/js/core.js",
-      "sha256": "b021acca0ceb976e263e89ddcec0661ccdd73e976057032fb224dc15270e3c15"
+      "sha256": "f3d8509c3f81d24045a43c17f3c9ed26e0b51765548d9f6cfbb25c76880a805c"
     },
     {
       "path": "public/js/crear.js",
@@ -133,11 +143,11 @@
     },
     {
       "path": "public/js/directos.js",
-      "sha256": "f40d83644181b580a2acfa760b048922a5cb5c1214cd6a8c2a1e6f51f4da2c91"
+      "sha256": "da83c74d3b51d99f2bc98b3d39c92417686c9906cac486a27da1ce710b3b21ed"
     },
     {
       "path": "public/js/editor.js",
-      "sha256": "e08e5bd74a54615f20b67d92176de347c4e6eb55f56b76bff8afd1a6249574f3"
+      "sha256": "35e0ca70381f15d0a4836e2a7d495af41901072f0725315fda8d87e7c825e3b1"
     },
     {
       "path": "public/js/historial.js",
@@ -145,11 +155,11 @@
     },
     {
       "path": "public/js/inicio.js",
-      "sha256": "b575f36bd1965f3af3746da19f9569b25cc782c17960e575a2ddb75d4d681381"
+      "sha256": "2b9a5171a8c00e0ce52e201896398916451d1139448052aac22f43e80091b182"
     },
     {
       "path": "public/js/jobs.js",
-      "sha256": "30d805a3a43bb57bf3ef527118d39cc7ad1588932f4c335bfce498402f4be11f"
+      "sha256": "bc6c02f0b5eac26d71137799b1e55594899e103a9126d3cb4633561663c1cd01"
     },
     {
       "path": "public/js/lanzamientos.js",
@@ -165,7 +175,7 @@
     },
     {
       "path": "public/js/viral.js",
-      "sha256": "8f65459098dd47e420ea246903df8a710ee45a56c2d330c64febb710bde546da"
+      "sha256": "412d91bfd9fec4e71b5a5a6c92f5fe36fb9d05ee6e45700613f6b60f92336ece"
     },
     {
       "path": "reiniciar.bat",
@@ -173,7 +183,19 @@
     },
     {
       "path": "server.js",
-      "sha256": "2115926955fe75462af5c9f80d6bd035b09ab1d1e2a5790a0076f599ac9986c6"
+      "sha256": "fbc0660d6d49372336ebdadb0f03587ad981e34765810952403551f0035d7f95"
+    },
+    {
+      "path": "tools/LICENCIAS-MODELOS.txt",
+      "sha256": "212375f3b34fb6a4d6961e24686e04676b2fb10c4ec799a8fa68abd9c7ac4651"
+    },
+    {
+      "path": "tools/audio_events.py",
+      "sha256": "f18339fbf670a750e67f60ead883618169396e17355dc5ef6078b8b60a0c42c8"
+    },
+    {
+      "path": "tools/audio_mn10.onnx",
+      "sha256": "00de715839c0ea0825c2716b90c18f0425716da946e6032171900fed74dd6636"
     },
     {
       "path": "tools/face_yunet.onnx",
@@ -181,7 +203,11 @@
     },
     {
       "path": "tools/reframe.py",
-      "sha256": "a5efb0121ab71a26caa7668cd937c76cd66a79265202216f84b6346984ad557e"
+      "sha256": "3ca069e5148a2dd86b2801625ba0e80ca04b351a374a341969f43cc602410723"
+    },
+    {
+      "path": "tools/visual_scan.py",
+      "sha256": "7597ad70235fa17bf77cbd6ba145ea9edd3372f29a314d61e0e6c352ca84226c"
     }
   ]
 }

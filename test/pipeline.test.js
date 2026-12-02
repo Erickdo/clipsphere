@@ -73,6 +73,9 @@ test("13 · un directo se graba, se analiza y saca clips", async () => {
     });
   });
   assert.match(ev, /"type":"done"/, "el SSE entrega el final del directo");
+  // acontecimientos del directo: cada uno termina en un estado final (nunca queda «generando clip»)
+  assert.ok((plan.events || []).length >= 1, "el directo anotó acontecimientos");
+  for (const e of plan.events) assert.ok(["completado", "requiere revisión", "unido a otro clip"].includes(e.status), "estado final: " + e.status);
   assert.match(ev, /"type":"recording","on":true/, "hubo grabación en vivo");
 });
 
@@ -119,4 +122,42 @@ test("Rediseño · la biblioteca, los favoritos, los subtítulos y los archivos 
   assert.equal(js.status, 200);
   assert.equal((await request({ port: S.port, path: "/app/../server.js", headers: H })).status, 404);
   assert.equal((await request({ port: S.port, path: "/app/js/..%2Fserver.js", headers: H })).status, 404);
+});
+
+test("Acontecimientos · evidencia, confianza, textos editables y re-render controlado", async () => {
+  const { id, dir } = await runJob("https://youtu.be/prueba02", { module: "vod", minSeconds: 20, maxSeconds: 60, focus: "reality", language: "es" });
+  const plan = JSON.parse(fs.readFileSync(path.join(dir, "plan.json"), "utf8"));
+  const ev = plan.clips.filter((c) => c.eventKey);
+  assert.ok(ev.length >= 1, "los clips llevan su acontecimiento");
+  const c = ev.find((x) => x.start <= 45 && x.end >= 50) || ev[0];
+  // la discusión del guion (40–52 s): categoría de choque, con evidencia y confianza
+  assert.ok(["enfrentamiento", "discusion", "grupal", "amenaza", "tension", "polemica"].includes(c.eventKey), "categoría: " + c.eventKey);
+  assert.ok(Array.isArray(c.evidence) && c.evidence.some((e) => e.kind === "frase"), "evidencia con frase textual");
+  assert.ok(c.confidence > 0 && c.confidence <= 1, "confianza 0–1");
+  assert.ok(c.story && c.story.detonante && c.story.cierre, "historia con detonante y cierre");
+  assert.ok(c.titleOptions.length >= 1 && c.titleOptions.length <= 3, "hasta 3 títulos");
+  assert.ok(c.title.length <= 80, "título corto");
+  assert.ok(c.start <= 41, "incluye el inicio de la discusión, no solo el final: " + c.start);
+  // las citas del título están en lo que se dijo
+  for (const q of c.title.match(/«([^»]+)»/g) || []) assert.match("¡Mano tú me robaste! ¡Eso es mentira! ¿Por qué dices eso? ¡Cállate, respeta! jajaja no puede ser".toLowerCase(), new RegExp(q.slice(1, -1).replace(/[¡!¿?…]/g, "").trim().toLowerCase().split(" ").slice(0, 2).join(" ")));
+  assert.ok((plan.events || []).every((e) => ["completado", "requiere revisión"].includes(e.status)), "acontecimientos terminados");
+  const H = { host: `127.0.0.1:${S.port}`, "content-type": "application/json", "x-cs-token": token };
+  // edición de textos
+  let r = await request({ port: S.port, method: "PATCH", path: `/api/jobs/${id}/clips/${c.id}`, headers: H, body: JSON.stringify({ title: "Título nuevo de prueba", hashtags: "#uno dos", description: "Texto editado" }) });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json.clip.hashtags, ["#uno", "#dos"]);
+  assert.match(r.json.clip.description, /^Texto editado\nFuente:/, "se conserva la fuente");
+  assert.equal(r.json.clip.edited.videoTitleStale, true, "avisa que el video lleva el título viejo");
+  const p2 = JSON.parse(fs.readFileSync(path.join(dir, "plan.json"), "utf8"));
+  assert.equal(p2.clips.find((x) => x.id === c.id).title, "Título nuevo de prueba");
+  assert.match(fs.readFileSync(path.join(dir, "publicar.txt"), "utf8"), /Título nuevo de prueba/);
+  r = await request({ port: S.port, method: "PATCH", path: `/api/jobs/${id}/clips/${c.id}`, headers: H, body: JSON.stringify({ title: "   " }) });
+  assert.equal(r.status, 400, "título vacío no");
+  r = await request({ port: S.port, method: "PATCH", path: `/api/jobs/${id}/clips/c99`, headers: H, body: JSON.stringify({ title: "x" }) });
+  assert.equal(r.status, 404);
+  r = await request({ port: S.port, method: "PATCH", path: `/api/jobs/${id}/clips/${c.id}`, headers: { ...H, "x-cs-token": "malo" }, body: JSON.stringify({ title: "x" }) });
+  assert.equal(r.status, 403, "sin token no se edita");
+  // sin el original guardado, volver a renderizar lo explica en vez de fallar a medias
+  r = await request({ port: S.port, method: "POST", path: `/api/jobs/${id}/clips/${c.id}/rerender`, headers: H });
+  assert.equal(r.status, 409); assert.match(r.json.error, /original/);
 });

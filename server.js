@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { spawn } = require("node:child_process");
-const { runJob, tools, newJobDir, findResumableDir, updateYtdlp } = require("./lib/pipeline");
+const { runJob, tools, newJobDir, findResumableDir, updateYtdlp, rerenderClip, writePublish } = require("./lib/pipeline");
+const audioev = require("./lib/audioev");
 const { isWin, writeAtomic, slug } = require("./lib/util");
 const localEngine = require("./lib/local");
 const backup = require("./lib/backup");
@@ -57,6 +58,8 @@ const DEFAULTS = {
   maxHeight: 1080,
   encoder: "libx264",
   trimSilences: true,              // quitar pausas muertas dentro de cada clip (Ajustes → Motor)
+  audioModel: true,                // sonidos con IA local (risas, gritos, aplausos, llanto): EfficientAT en ONNX, opcional
+  visualScan: true,                // evidencia visual (personas en cuadro, movimiento) con OpenCV, opcional
   framingMode: "completo",         // encuadre: "completo" (video entero en 9:16 con fondo difuminado, sin recortes) o "inteligente"
   cookiesFile: "",                 // ruta a un cookies.txt (vacío = cookies.txt en la carpeta de ClipSphere)              
   keepSource: false,
@@ -263,6 +266,7 @@ async function deleteVideo(id) {
   console.log(`  Eliminado del historial: ${names.join(", ")}${trashed ? " (copia del respaldo movida a _papelera)" : ""}`);
   return { deleted: names.length, ids: names, trashed };
 }
+const rerendering = new Set();
 function readJsonSafe(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }
 function readFavs(root) { const f = readJsonSafe(path.join(root, "_favoritos.json")); return Array.isArray(f) ? f.filter((k) => typeof k === "string") : []; }
 
@@ -491,7 +495,7 @@ const server = http.createServer(async (req, res) => {
       let ollama = false;
       if (c.provider === "ollama") { try { ollama = (await fetch(c.ollamaUrl + "/api/tags")).ok; } catch {} }
       const hasKey = true; // los clips no necesitan clave
-      return send(res, 200, { tools: t, hasKey, hasGroq: !!(c.groqKey || c.deepgramKey), provider: c.provider, ollama, fontOk: fs.existsSync(c.fontFile) });
+      return send(res, 200, { tools: t, hasKey, hasGroq: !!(c.groqKey || c.deepgramKey), provider: c.provider, ollama, fontOk: fs.existsSync(c.fontFile), audioModel: { enabled: c.audioModel !== false, ...audioev.status() } });
     }
 
     if (p === "/api/config" && req.method === "GET") {
@@ -556,6 +560,48 @@ const server = http.createServer(async (req, res) => {
       const a = readJsonSafe(path.join(dir, "algoritmo.json")) || {};
       const extra = new Set([...Object.keys(a.keywords || {}).slice(0, 25), ...(a.people || []).flatMap((x) => String(x).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/\s+/))]);
       return send(res, 200, { words: words.filter((w) => w.t >= clip.start && w.t <= clip.end).slice(0, 3000).map((w) => ({ t: w.t, w: w.w, hl: localEngine.importantWord(w.w, extra) })) });
+    }
+
+    // Editar a mano los textos de un clip (título, texto secundario, descripción, hashtags, texto de portada)
+    let me;
+    if ((me = /^\/api\/jobs\/([\w-]+)\/clips\/([\w-]+)$/.exec(p)) && req.method === "PATCH") {
+      const dir = safeJoin(loadConfig().outputRoot, me[1]);
+      const plan = readJsonSafe(path.join(dir, "plan.json")), info = readJsonSafe(path.join(dir, "info.json"));
+      const c = plan?.clips.find((x) => x.id === me[2]);
+      if (!c) return send(res, 404, { error: "Ese clip no existe." });
+      const body = await readBody(req);
+      const txt = (v, n) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, n);
+      const changed = [];
+      if (body.title !== undefined) { const t = txt(body.title, 100); if (!t) return send(res, 400, { error: "El título no puede quedar vacío." }); if (t !== c.title) { c.title = t; changed.push("título"); } }
+      if (body.subtitle !== undefined) { const t = txt(body.subtitle, 80) || null; if (t !== (c.subtitle || null)) { c.subtitle = t; changed.push("texto secundario"); } }
+      if (body.description !== undefined) { const fuente = String(c.description || "").includes("\nFuente:") ? "\nFuente:" + String(c.description).split("\nFuente:")[1] : ""; const t = txt(body.description, 600); if (t + fuente !== c.description) { c.description = t + fuente; changed.push("descripción"); } }
+      if (body.hashtags !== undefined) { const list = (Array.isArray(body.hashtags) ? body.hashtags : String(body.hashtags).split(/[\s,]+/)).map((x) => txt(x, 40).replace(/^#?/, "#").replace(/[^#\p{L}\p{N}_]/gu, "")).filter((x) => x.length > 1).slice(0, 12); if (list.join(" ") !== (c.hashtags || []).join(" ")) { c.hashtags = list; changed.push("hashtags"); } }
+      let cover = false;
+      if (body.coverText !== undefined) { const t = txt(body.coverText, 40); if (t !== (c.coverText || "")) { c.coverText = t; changed.push("texto de portada"); cover = true; } }
+      if (changed.length) {
+        c.edited = { ...(c.edited || {}), at: new Date().toISOString(), fields: [...new Set([...(c.edited?.fields || []), ...changed])], videoTitleStale: c.edited?.videoTitleStale || changed.includes("título") || changed.includes("texto secundario") };
+        const ev = (plan.events || []).find((e) => e.clip === c.id); if (ev) ev.title = c.title;
+        writeAtomic(path.join(dir, "plan.json"), JSON.stringify(plan, null, 2));
+        if (info) try { writePublish(dir, info, plan); } catch {}
+        if (cover && fs.existsSync(path.join(dir, c.file))) await render.thumbnail({ ffmpeg: tools().ffmpeg, jobDir: dir, video: c.file, outName: c.cover, text: c.coverText || "", fontFile: loadConfig().fontFile }).catch(() => {});
+        backupSoon();
+      }
+      return send(res, 200, { clip: c, changed });
+    }
+    // Volver a renderizar un clip con sus textos actuales (solo si el original sigue en la PC)
+    if ((me = /^\/api\/jobs\/([\w-]+)\/clips\/([\w-]+)\/rerender$/.exec(p)) && req.method === "POST") {
+      const live = jobs.get(me[1]);
+      if (live && (live.status === "running" || live.status === "queued")) return send(res, 409, { error: "Ese trabajo todavía se está procesando. Espera a que termine." });
+      if (rerendering.has(me[1] + "/" + me[2])) return send(res, 409, { error: "Ya se está renderizando ese clip." });
+      rerendering.add(me[1] + "/" + me[2]);
+      try {
+        const cfg = loadConfig();
+        const c = await rerenderClip({ cfg, jobDir: safeJoin(cfg.outputRoot, me[1]), clipId: me[2], log: (m) => console.log("  " + m) });
+        if (c.edited) { c.edited.videoTitleStale = false; const dir = safeJoin(cfg.outputRoot, me[1]); const plan = readJsonSafe(path.join(dir, "plan.json")); const cc = plan?.clips.find((x) => x.id === me[2]); if (cc?.edited) { cc.edited.videoTitleStale = false; writeAtomic(path.join(dir, "plan.json"), JSON.stringify(plan, null, 2)); } }
+        backupSoon();
+        return send(res, 200, { clip: c });
+      } catch (e) { return send(res, e.status || 500, { error: e.message }); }
+      finally { rerendering.delete(me[1] + "/" + me[2]); }
     }
 
     if (p === "/api/jobs" && req.method === "GET") return send(res, 200, listHistory(["live", "vod"].includes(u.searchParams.get("module")) ? u.searchParams.get("module") : null));

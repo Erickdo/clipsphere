@@ -134,6 +134,9 @@ CS.dur = (c) => Math.max(0, (c.end || 0) - (c.start || 0));
 CS.fileUrl = (jobId, f) => `/files/${encodeURIComponent(jobId)}/${encodeURIComponent(f)}`;
 /** Grupo de un momento según lo que ya calcula el motor (categoría y etiqueta). */
 CS.group = (c) => {
+  const EK = { amenaza: "pelea", enfrentamiento: "pelea", tension: "pelea", discusion: "discusion", grupal: "discusion", polemica: "discusion", risas: "gracioso",
+    confesion: "revelacion", emotivo: "revelacion", llanto: "revelacion", romance: "chisme", celebracion: "reaccion", aplausos: "reaccion", sorpresa: "reaccion", incomodo: "reaccion" };
+  if (c.eventKey && EK[c.eventKey]) return EK[c.eventKey];
   const cat = String(c.category || "").toLowerCase(), l = c.label || "";
   if (/pelea|enfrentamiento|gaboche/.test(cat)) return "pelea";
   if (/discusi/.test(cat) || l === "polemica") return "discusion";
@@ -143,6 +146,26 @@ CS.group = (c) => {
   return "reaccion";
 };
 CS.GROUPS = { pelea: ["Peleas y enfrentamientos", "ti-swords"], discusion: ["Discusiones", "ti-messages"], reaccion: ["Reacciones", "ti-mood-surprised"], gracioso: ["Momentos graciosos", "ti-mood-happy"], revelacion: ["Revelaciones y frases", "ti-quote"], chisme: ["Chisme y romance", "ti-heart"] };
+
+/** Acontecimiento (Event Story Detection): confianza, revisión y evidencia. */
+CS.conf = (c) => (c?.confidence == null ? null : Math.round(c.confidence * 100));
+CS.confBadge = (c) => {
+  const p = CS.conf(c); if (p == null) return "";
+  return c.needsReview ? `<span class="badge warn" title="Confianza ${p}%: revísalo antes de publicar"><i class="ti ti-eye-check"></i>Revisar · ${p}%</span>`
+    : `<span class="badge ok" title="Confianza de la detección">${p}% seguro</span>`;
+};
+const EVK = { frase: ["ti-quote", "Frase"], sonido: ["ti-wave-sine", "Sonido"], volumen: ["ti-volume", "Volumen"], turnos: ["ti-users", "Voces"], audiencia: ["ti-message-circle", "Audiencia"], visual: ["ti-eye", "Imagen"], silencio: ["ti-volume-off", "Silencio"] };
+CS.evidenceList = (c, max = 8) => (c.evidence || []).slice(0, max).map((e) => `<li><i class="ti ${(EVK[e.kind] || ["ti-point"])[0]}"></i><span class="mono">${fmt(e.t)}</span><span>${escH(e.detalle)}</span></li>`).join("");
+CS.STORY = [["antes", "Antes"], ["detonante", "Detonante"], ["climax", "Clímax"], ["reaccion", "Reacción"], ["cierre", "Cierre"]];
+/** Línea de tiempo de la historia: antes · detonante · clímax · reacción · cierre (con su hora en el video). */
+CS.storyLine = (c) => {
+  const st = c.story; if (!st) return "";
+  const d = Math.max(1, (c.end || 0) - (c.start || 0)), pos = (t) => Math.max(0, Math.min(100, (100 * ((t ?? c.start) - c.start)) / d));
+  const at = { antes: st.antes?.t0, detonante: st.detonante?.t, climax: st.climax?.t, reaccion: st.reaccion?.t0, cierre: st.cierre?.t };
+  const txt = { antes: st.antes?.resumen, detonante: st.detonante?.texto, climax: "", reaccion: st.reaccion?.que, cierre: "" };
+  return `<div class="story"><div class="sbar">${CS.STORY.filter(([k]) => at[k] != null).map(([k, n]) => `<span class="dot ${k}" style="left:${pos(at[k])}%" title="${n} · ${fmt(at[k])}"></span>`).join("")}</div>
+    <ol>${CS.STORY.filter(([k]) => at[k] != null).map(([k, n]) => `<li class="${k}"><b>${n}</b><span class="mono">${fmt(at[k])}</span>${txt[k] ? `<span>${escH(txt[k])}</span>` : ""}</li>`).join("")}</ol></div>`;
+};
 
 /** Textos por plataforma: los mismos que escribe publicar.txt (lib/pipeline.js → writePublish). */
 CS.platformTexts = (c, job) => {
@@ -167,7 +190,7 @@ CS.clipCard = (c, job, { list = false, fav = true, source = false } = {}) => {
     : `<div class="ph"><i class="ti ti-loader-2"></i>Renderizando…</div>`;
   const hs = (c.hashtags || []).join(" ");
   const body = `
-    <div class="meta"><span class="badge acc">${escH(c.category || c.label || "clip")}</span><span class="tag">${fmt(CS.dur(c))}</span><span class="tag">${escH((c.startTimestamp || fmt(c.start)).slice(0, 8))}</span>${c.series ? `<span class="tag">Parte ${c.series.part}/${c.series.totalParts}</span>` : ""}${c.context ? `<span class="tag" title="Contexto ${escH(CTXN[c.context] || "")}">${escH(c.context)} · ${escH(CTXN[c.context] || "")}</span>` : ""}</div>
+    <div class="meta"><span class="badge acc">${escH(c.category || c.label || "clip")}</span>${CS.confBadge(c)}<span class="tag">${fmt(CS.dur(c))}</span><span class="tag">${escH((c.startTimestamp || fmt(c.start)).slice(0, 8))}</span>${c.series ? `<span class="tag">Parte ${c.series.part}/${c.series.totalParts}</span>` : ""}${c.context ? `<span class="tag" title="Contexto ${escH(CTXN[c.context] || "")}">${escH(c.context)} · ${escH(CTXN[c.context] || "")}</span>` : ""}</div>
     <h4 title="${escH(c.title)}">${escH(c.title)}</h4>
     ${c.hook ? `<p class="hook">«${escH(c.hook)}»</p>` : ""}
     ${source ? `<p class="src" title="${escH(job.title)}"><i class="ti ti-video"></i> ${escH(job.title)}</p>` : ""}`;
@@ -202,10 +225,11 @@ CS.openPlayer = async (jobId, clipId) => {
   $("#playerBody").innerHTML = `<div class="pv"><video src="${CS.fileUrl(jobId, c.file)}" poster="${CS.fileUrl(jobId, c.cover)}" controls autoplay playsinline></video></div>
     <div class="pi" style="position:relative">
       <button class="icon-btn x" data-close aria-label="Cerrar"><i class="ti ti-x"></i></button>
-      <div class="row"><span class="badge acc">${escH(c.category || c.label || "clip")}</span>${s ? `<span class="badge">${s}/100 · ${escH(CS.level(c))}</span>` : ""}</div>
-      <h3>${escH(c.title)}</h3>
+      <div class="row"><span class="badge acc">${escH(c.category || c.label || "clip")}</span>${CS.confBadge(c)}${s ? `<span class="badge">${s}/100 · ${escH(CS.level(c))}</span>` : ""}</div>
+      <h3>${escH(c.title)}</h3>${c.subtitle ? `<p class="small" style="color:var(--tx2);margin-top:-4px">${escH(c.subtitle)}</p>` : ""}
       ${c.hook ? `<p class="mute" style="font-style:italic">«${escH(c.hook)}»</p>` : ""}
-      <dl class="kv"><dt>Video</dt><dd>${escH(job?.title || "")}</dd><dt>Tramo</dt><dd>${escH((c.startTimestamp || "").slice(0, 8))} → ${escH((c.endTimestamp || "").slice(0, 8))} (${fmt(CS.dur(c))})</dd>${c.participants?.length ? `<dt>Participantes</dt><dd>${escH(c.participants.join(", "))}</dd>` : ""}</dl>
+      <dl class="kv"><dt>Video</dt><dd>${escH(job?.title || "")}</dd><dt>Tramo</dt><dd>${escH((c.startTimestamp || "").slice(0, 8))} → ${escH((c.endTimestamp || "").slice(0, 8))} (${fmt(CS.dur(c))})</dd>${c.eventTime != null ? `<dt>Momento clave</dt><dd>${fmt(c.eventTime)} del original</dd>` : ""}${c.participants?.length ? `<dt>Participantes</dt><dd>${escH(c.participants.join(", "))}</dd>` : ""}</dl>
+      ${c.evidence?.length ? `<details class="dt"><summary>Evidencia (${c.evidence.length})</summary><ul class="evl">${CS.evidenceList(c)}</ul></details>` : ""}
       <div class="txtbox">${escH(String(c.description || "").split("\nFuente:")[0])}\n\n${escH(hs)}</div>
       <div class="row">
         <a class="btn primary sm" href="${CS.fileUrl(jobId, c.file)}" download><i class="ti ti-download"></i>MP4</a>
