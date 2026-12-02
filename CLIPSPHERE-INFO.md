@@ -1,6 +1,6 @@
 # CLIPSPHERE-INFO — Documento técnico
 
-> Versión documentada: **ClipSphere 2.1.1** (rama `main` del repositorio `Erickdo/clipsphere`).
+> Versión documentada: **ClipSphere 2.2.0** (rama `main` del repositorio `Erickdo/clipsphere`).
 > Creado por Erick Nex · NexTech360. Este documento solo describe el proyecto; no cambia nada del código.
 
 ---
@@ -28,7 +28,7 @@ ClipSphere es deliberadamente simple: **no usa frameworks, no usa npm, no usa ba
 | Parte | Tecnología | Versión | Comentario |
 |---|---|---|---|
 | Backend | **Node.js** (JavaScript, CommonJS) | 20 LTS o superior (probado con 22) | Solo módulos internos de Node (`http`, `fs`, `crypto`, `child_process`…). Usa `fetch`, `FormData` y `node --watch`, que exigen Node moderno. **No hay `package.json` ni `node_modules`.** |
-| Frontend | HTML + CSS + JavaScript puro | — | Todo en un solo archivo: `public/index.html`. Sin React, sin build. |
+| Frontend | HTML + CSS + JavaScript puro | — | `public/index.html` + `public/app.css` + `public/js/` (una sección por archivo). Sin React, sin build, sin npm. |
 | Comunicación en vivo | Server-Sent Events (SSE) | — | El progreso de cada trabajo llega al navegador en tiempo real. |
 | Base de datos | **Ninguna** | — | Todo se guarda en archivos JSON: `config.json`, `plan.json`, `campana.json`, etc. |
 | Descarga de videos | **yt-dlp** | la más reciente (se actualiza sola al arrancar) | Programa externo. |
@@ -72,7 +72,10 @@ ClipSphere/
 │   └── util.js            ← Utilidades: encontrar programas (yt-dlp, ffmpeg, python), ejecutar comandos, guardado seguro.
 │
 ├── public/
-│   └── index.html         ← Toda la interfaz (HTML + CSS + JS en un solo archivo).
+│   ├── index.html         ← Esqueleto de la interfaz: barra lateral, barra superior, ventanas.
+│   ├── app.css            ← Estilos de toda la interfaz (escritorio y móvil).
+│   └── js/                ← Una sección por archivo (core, jobs, inicio, crear, directos, viral, editor,
+│                            biblioteca, publicaciones, lanzamientos, historial, ajustes, main). Sin frameworks.
 │
 ├── prompts/
 │   └── campana.md         ← Instrucciones para la IA gratis de 🚀 Lanzamientos.

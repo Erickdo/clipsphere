@@ -75,3 +75,48 @@ test("13 · un directo se graba, se analiza y saca clips", async () => {
   assert.match(ev, /"type":"done"/, "el SSE entrega el final del directo");
   assert.match(ev, /"type":"recording","on":true/, "hubo grabación en vivo");
 });
+
+test("Rediseño · la biblioteca, los favoritos, los subtítulos y los archivos de la interfaz usan los datos reales", async () => {
+  const H = { host: `127.0.0.1:${S.port}` };
+  const lib = await request({ port: S.port, path: "/api/library", headers: H });
+  assert.equal(lib.status, 200, lib.text);
+  const job = lib.json.jobs.find((j) => j.clips.some((c) => c.ready));
+  assert.ok(job, "la biblioteca trae un trabajo con clips listos");
+  const clip = job.clips.find((c) => c.ready);
+  assert.ok(clip.file && clip.title, "cada clip trae sus datos del plan");
+  // subtítulos del clip (solo lectura)
+  const w = await request({ port: S.port, path: `/api/jobs/${job.id}/clips/${clip.id}/words`, headers: H });
+  assert.equal(w.status, 200, w.text);
+  assert.ok(w.json.words.length > 0, "trae las palabras del clip");
+  assert.ok(w.json.words.every((x) => x.t >= clip.start && x.t <= clip.end), "solo las del tramo del clip");
+  // favoritos: con token se marca y se quita; sin token no
+  const post = (body, tok = token) => request({ port: S.port, method: "POST", path: "/api/favorites", headers: { ...H, "content-type": "application/json", ...(tok ? { "x-cs-token": tok } : {}) }, body: JSON.stringify(body) });
+  const key = `${job.id}/${clip.id}`;
+  assert.equal((await post({ key, on: true }, null)).status, 403, "sin token no se puede");
+  const on = await post({ key, on: true });
+  assert.equal(on.status, 200, on.text);
+  assert.deepEqual(on.json, [key]);
+  assert.equal((await post({ key: "../../x/y", on: true })).status, 400, "rutas raras no");
+  const off = await post({ key, on: false });
+  assert.deepEqual(off.json, []);
+  // cada clip guarda el porqué del motor (Inteligencia viral) y la biblioteca dice si hay algoritmo.json
+  assert.ok(String(clip.angle || "").length > 5, "el clip trae su porqué");
+  assert.equal(typeof job.hasAlgo, "boolean");
+  // Ajustes: un número vacío no se guarda como 0; el interruptor de pausas se guarda
+  const cfgPost = (body) => request({ port: S.port, method: "POST", path: "/api/config", headers: { ...H, "content-type": "application/json", "x-cs-token": token }, body: JSON.stringify(body) });
+  const before = (await request({ port: S.port, path: "/api/config", headers: H })).json;
+  assert.equal((await cfgPost({ minSeconds: "", maxSeconds: "abc", trimSilences: false })).status, 200);
+  const after = (await request({ port: S.port, path: "/api/config", headers: H })).json;
+  assert.equal(after.minSeconds, before.minSeconds, "vacío no pisa el valor");
+  assert.equal(after.maxSeconds, before.maxSeconds, "texto no pisa el valor");
+  assert.equal(after.trimSilences, false);
+  await cfgPost({ trimSilences: true });
+  // archivos de la interfaz: solo los de la lista
+  const css = await request({ port: S.port, path: "/app/app.css", headers: H });
+  assert.equal(css.status, 200);
+  assert.match(css.headers["content-type"], /text\/css/);
+  const js = await request({ port: S.port, path: "/app/js/core.js", headers: H });
+  assert.equal(js.status, 200);
+  assert.equal((await request({ port: S.port, path: "/app/../server.js", headers: H })).status, 404);
+  assert.equal((await request({ port: S.port, path: "/app/js/..%2Fserver.js", headers: H })).status, 404);
+});

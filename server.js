@@ -6,7 +6,8 @@ const path = require("node:path");
 const os = require("node:os");
 const { spawn } = require("node:child_process");
 const { runJob, tools, newJobDir, findResumableDir, updateYtdlp } = require("./lib/pipeline");
-const { isWin, writeAtomic } = require("./lib/util");
+const { isWin, writeAtomic, slug } = require("./lib/util");
+const localEngine = require("./lib/local");
 const backup = require("./lib/backup");
 const launch = require("./lib/launch");
 const render = require("./lib/render");
@@ -55,6 +56,7 @@ const DEFAULTS = {
   maxSeconds: 200,
   maxHeight: 1080,
   encoder: "libx264",
+  trimSilences: true,              // quitar pausas muertas dentro de cada clip (Ajustes → Motor)
   framingMode: "completo",         // encuadre: "completo" (video entero en 9:16 con fondo difuminado, sin recortes) o "inteligente"
   cookiesFile: "",                 // ruta a un cookies.txt (vacío = cookies.txt en la carpeta de ClipSphere)              
   keepSource: false,
@@ -262,6 +264,7 @@ async function deleteVideo(id) {
   return { deleted: names.length, ids: names, trashed };
 }
 function readJsonSafe(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }
+function readFavs(root) { const f = readJsonSafe(path.join(root, "_favoritos.json")); return Array.isArray(f) ? f.filter((k) => typeof k === "string") : []; }
 
 function startJob({ url, dir, opts }) {
   const id = path.basename(dir);
@@ -470,6 +473,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "max-age=86400" });
       return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ffe100"/><path d="M12 9l12 7-12 7z" fill="#0d0d0f"/></svg>');
     }
+    // Archivos de la interfaz (estilos y secciones). Lista cerrada: solo app.css y public/js/<nombre>.js
+    let ma;
+    if ((ma = /^\/app\/(app\.css|js\/[a-z]+\.js)$/.exec(p)) && req.method === "GET") {
+      try { return send(res, 200, fs.readFileSync(path.join(ROOT, "public", ma[1])), MIME[path.extname(ma[1])] + "; charset=utf-8"); }
+      catch { return send(res, 404, { error: "no encontrado" }); }
+    }
     if (p === "/" || p === "/index.html") {
       // la página lleva el token de seguridad: solo ella puede mandar órdenes al servidor
       const html = fs.readFileSync(path.join(ROOT, "public", "index.html"), "utf8").replace("</head>", `<meta name="cs-token" content="${sec.csrf}">\n</head>`);
@@ -497,6 +506,7 @@ const server = http.createServer(async (req, res) => {
       for (const k of Object.keys(DEFAULTS)) {
         if (!(k in body)) continue;
         if (/Key$/.test(k) && (!body[k] || String(body[k]).startsWith("••••"))) continue;
+        if (typeof DEFAULTS[k] === "number" && (String(body[k]).trim() === "" || !Number.isFinite(+body[k]))) continue; // vacío o inválido: no se guarda como 0
         c[k] = typeof DEFAULTS[k] === "number" ? +body[k] : typeof DEFAULTS[k] === "boolean" ? !!body[k] : String(body[k]).trim();
         if (k === "geminiKey") c[k] = cleanKey(c[k], "gemini");
         if (k === "groqKey") c[k] = cleanKey(c[k], "groq");
@@ -504,6 +514,48 @@ const server = http.createServer(async (req, res) => {
       }
       saveConfig(c);
       return send(res, 200, { ok: true });
+    }
+
+    // Biblioteca: todos los trabajos con sus clips (lee los plan.json que ya existen; no copia ni mueve nada).
+    if (p === "/api/library" && req.method === "GET") {
+      const root = loadConfig().outputRoot;
+      const out = [];
+      for (const j of listHistory(null)) {
+        let dir; try { dir = safeJoin(root, j.id); } catch { continue; }
+        const plan = readJsonSafe(path.join(dir, "plan.json")), info = readJsonSafe(path.join(dir, "info.json"));
+        let source = false; try { source = fs.readdirSync(path.join(root, "_cache", slug(info?.id || ""))).some((f) => /^video_/.test(f)); } catch {}
+        out.push({ ...j, duration: info?.duration || 0, platform: plan?.source?.platform || "", campaign: plan?.campaign || null, sourceKept: source,
+          hasPublish: fs.existsSync(path.join(dir, "publicar.txt")), hasAlgo: fs.existsSync(path.join(dir, "algoritmo.json")),
+          clips: (plan?.clips || []).map((c) => ({ ...c, ready: c.status === "ok" && fs.existsSync(path.join(dir, c.file)) })) });
+      }
+      return send(res, 200, { jobs: out, favorites: readFavs(root) });
+    }
+    // Favoritos de la biblioteca (lista "trabajo/clip" en _favoritos.json de la carpeta de salida)
+    if (p === "/api/favorites") {
+      const root = loadConfig().outputRoot;
+      if (req.method === "GET") return send(res, 200, readFavs(root));
+      if (req.method === "POST") {
+        const body = await readBody(req);
+        const key = String(body.key || "");
+        if (!/^[\w-][\w.-]{0,150}\/[\w.-]{1,40}$/.test(key) || key.includes("..")) return send(res, 400, { error: "Clip no válido." });
+        const favs = readFavs(root).filter((k) => k !== key);
+        if (body.on) favs.unshift(key);
+        writeAtomic(path.join(root, "_favoritos.json"), JSON.stringify(favs.slice(0, 5000)));
+        return send(res, 200, favs);
+      }
+    }
+    // Subtítulos de un clip (solo lectura): palabras de la transcripción entre su inicio y su final, con las resaltadas.
+    let mw;
+    if ((mw = /^\/api\/jobs\/([\w-]+)\/clips\/([\w-]+)\/words$/.exec(p)) && req.method === "GET") {
+      const root = loadConfig().outputRoot, dir = safeJoin(root, mw[1]);
+      const plan = readJsonSafe(path.join(dir, "plan.json")), info = readJsonSafe(path.join(dir, "info.json"));
+      const clip = plan?.clips.find((c) => c.id === mw[2]);
+      if (!clip) return send(res, 404, { error: "Ese clip no existe." });
+      const words = readJsonSafe(path.join(root, "_cache", slug(info?.id || ""), "words.json"));
+      if (!Array.isArray(words)) return send(res, 200, { words: [], note: "La transcripción de este video ya no está en la PC." });
+      const a = readJsonSafe(path.join(dir, "algoritmo.json")) || {};
+      const extra = new Set([...Object.keys(a.keywords || {}).slice(0, 25), ...(a.people || []).flatMap((x) => String(x).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/\s+/))]);
+      return send(res, 200, { words: words.filter((w) => w.t >= clip.start && w.t <= clip.end).slice(0, 3000).map((w) => ({ t: w.t, w: w.w, hl: localEngine.importantWord(w.w, extra) })) });
     }
 
     if (p === "/api/jobs" && req.method === "GET") return send(res, 200, listHistory(["live", "vod"].includes(u.searchParams.get("module")) ? u.searchParams.get("module") : null));

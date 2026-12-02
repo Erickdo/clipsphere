@@ -1,8 +1,10 @@
 {
-  "version": "2.1.1",
+  "version": "2.2.0",
   "date": "2026-12-02",
   "notes": [
-    "Seguridad: cabeceras HTTP completas en todas las respuestas (CSP, Permissions-Policy, Referrer-Policy, nosniff, anti-iframe). HSTS solo por HTTPS, para no romper el acceso por http:// desde el teléfono."
+    "Nueva interfaz: barra lateral con una sección para cada cosa (Inicio, Crear clips, Directos, Editor, Inteligencia viral, Biblioteca, Publicaciones, Lanzamientos, Historial y Ajustes en 13 partes).",
+    "Buscador global, notificaciones, favoritos y vista móvil con menú.",
+    "Cada clip guarda por qué lo eligió el motor (también en publicar.txt)."
   ],
   "files": [
     {
@@ -11,7 +13,7 @@
     },
     {
       "path": "CLIPSPHERE-INFO.md",
-      "sha256": "43f6d80795a50c437a137d1bc47c3ce3bd6e011954469802a352e3b7d396595a"
+      "sha256": "cb83b3994112c9d7b52ed140a2a18a9f58a7b747816432f76677af45f77fa7cf"
     },
     {
       "path": "LEEME-PRIMERO.txt",
@@ -23,7 +25,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "5fba6d27811ace197acdce8339c4ef0ccac456afaac3db68fceeedb52e0b5795"
+      "sha256": "d88faa97b5e3228585c01b5358fe0ded9cdded0ddaf25bd31c9e51f589494e00"
     },
     {
       "path": "iniciar.bat",
@@ -59,7 +61,7 @@
     },
     {
       "path": "lib/pipeline.js",
-      "sha256": "316af5fb9dc89e675039dc966235fd19aaa36ba6a3de1bec0bc6a72f2beb08a5"
+      "sha256": "c2fec7eb21c0d8d1c5fdd8c568ff5caeb91a939ec98c394762d8b850a2eeefe2"
     },
     {
       "path": "lib/reframe.js",
@@ -106,8 +108,64 @@
       "sha256": "055a5faa784a778622b293da380960e07ca760d538000d3660b0273a092b9c23"
     },
     {
+      "path": "public/app.css",
+      "sha256": "191959da839cc6e73cf5a4aa49a5b82fe88fd5d5e528a1abae4c600904c85b4d"
+    },
+    {
       "path": "public/index.html",
-      "sha256": "e855feede9cd20efd150f59cf8e0df7207ffcdde237fe86942991fbaa9286dc6"
+      "sha256": "c19179622a2b1e512a38ff1d9da471c86cb892fb57e5c941d755cd7b4f2a2313"
+    },
+    {
+      "path": "public/js/ajustes.js",
+      "sha256": "c847dcd9819c0237d601a3ea30fe3ff6751d56876b3d0fe745d4a6e95cc82c8e"
+    },
+    {
+      "path": "public/js/biblioteca.js",
+      "sha256": "31239c98b7e79351a603681750568248a8762f1f949460d92fe0ad6b03314fc0"
+    },
+    {
+      "path": "public/js/core.js",
+      "sha256": "b021acca0ceb976e263e89ddcec0661ccdd73e976057032fb224dc15270e3c15"
+    },
+    {
+      "path": "public/js/crear.js",
+      "sha256": "922af84ec5f7a613d1ed26411c5d649c7ade5b1f6bb8923c9500ef97f6f4225d"
+    },
+    {
+      "path": "public/js/directos.js",
+      "sha256": "f40d83644181b580a2acfa760b048922a5cb5c1214cd6a8c2a1e6f51f4da2c91"
+    },
+    {
+      "path": "public/js/editor.js",
+      "sha256": "e08e5bd74a54615f20b67d92176de347c4e6eb55f56b76bff8afd1a6249574f3"
+    },
+    {
+      "path": "public/js/historial.js",
+      "sha256": "7840acea4bd1480b1f57ec9c3f19ef1e3eecd48d3e0ff4006d5b55173c2ad19d"
+    },
+    {
+      "path": "public/js/inicio.js",
+      "sha256": "b575f36bd1965f3af3746da19f9569b25cc782c17960e575a2ddb75d4d681381"
+    },
+    {
+      "path": "public/js/jobs.js",
+      "sha256": "30d805a3a43bb57bf3ef527118d39cc7ad1588932f4c335bfce498402f4be11f"
+    },
+    {
+      "path": "public/js/lanzamientos.js",
+      "sha256": "9831929e497cf50aaa6b95f8359cba1662e31a7fa3caa48887126abb8d379e1f"
+    },
+    {
+      "path": "public/js/main.js",
+      "sha256": "3781f941b9d2ed1d888a836b48fe7ba55c6a90c3e5af9277870b103f48db107e"
+    },
+    {
+      "path": "public/js/publicaciones.js",
+      "sha256": "c4809efd37c4f71307d6b0852f766f26ba3c8195ad94e8e6a63df57a7b48708a"
+    },
+    {
+      "path": "public/js/viral.js",
+      "sha256": "8f65459098dd47e420ea246903df8a710ee45a56c2d330c64febb710bde546da"
     },
     {
       "path": "reiniciar.bat",
@@ -115,7 +173,7 @@
     },
     {
       "path": "server.js",
-      "sha256": "ec6221820a72ef5003419982f6d159e49fba311edf2dd559a9f998af1cce6669"
+      "sha256": "2115926955fe75462af5c9f80d6bd035b09ab1d1e2a5790a0076f599ac9986c6"
     },
     {
       "path": "tools/face_yunet.onnx",

@@ -13,6 +13,10 @@ Pegas el link de un video largo y ClipSphere:
    en MAYÚSCULAS y "Fuente: canal" abajo.
 6. Deja todo en una carpeta: `c01.mp4`, `c02.mp4`…, portadas `.jpg`, `publicar.txt` y `plan.json`.
 
+## Interfaz (v2.2)
+
+Barra lateral con una sección para cada cosa: **Inicio** (resumen), **Crear clips**, **Directos**, **Editor de clips**, **Inteligencia viral**, **Biblioteca**, **Publicaciones**, **Lanzamientos**, **Historial** y **Ajustes** (13 subsecciones). Arriba: buscador global (tecla `/` o `Ctrl+K`), estado del sistema y notificaciones. En el teléfono la barra lateral es un menú. Cada sección tiene su dirección (`#/biblioteca/favoritos`, `#/editor/<trabajo>/<clip>`…), así que se puede volver con el botón Atrás o guardar el enlace.
+
 ## Actualizaciones
 
 ClipSphere revisa solo si hay versión nueva en este repositorio. Cuando la hay, aparece un aviso
@@ -183,6 +187,8 @@ creador o añade comentario propio antes de publicar.
 | `lib/llm.js` | IA gratis (Gemini / Ollama) solo para textos de 🚀 Lanzamientos |
 | `lib/subs.js` | Subtítulos y transcripción |
 | `lib/render.js` | Montaje vertical con ffmpeg + libass |
-| `prompts/system.md` | Instrucciones para la IA (puedes editarlas) |
-| `public/index.html` | La interfaz |
+| `prompts/campana.md` | Instrucciones para la IA gratis de 🚀 Lanzamientos |
+| `public/index.html` | Esqueleto de la interfaz: barra lateral, barra superior y ventanas |
+| `public/app.css` | Estilos de toda la interfaz (tema oscuro, escritorio y móvil) |
+| `public/js/*.js` | Una sección por archivo: `core` (servidor, navegación, búsqueda, notificaciones), `jobs` (trabajos en vivo por SSE), `inicio`, `crear`, `directos`, `viral`, `editor`, `biblioteca`, `publicaciones`, `lanzamientos`, `historial`, `ajustes`, `main` (arranque) |
 | `config.json` | Tus ajustes (se crea solo) |
