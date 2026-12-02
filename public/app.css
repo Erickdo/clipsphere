@@ -328,6 +328,7 @@ pre.log{font-family:var(--mono);font-size:12px;color:#c4c1ba;max-height:240px;ov
 
 /* las pestañas nunca se encogen: si no caben, se deslizan de lado */
 .tabs > button,.tabs > a{flex:none;white-space:nowrap}
+.insp .tabs > button{flex:1 1 auto;padding:8px 4px;justify-content:center}
 
 /* ================= viral ================= */
 .mcard{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;grid-template-columns:86px minmax(0,1fr);gap:16px}
